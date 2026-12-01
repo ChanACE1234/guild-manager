@@ -1,0 +1,2204 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>길드 주간 활동 & 점수 정산 관리</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Lucide Icons -->
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <!-- Inter & Noto Sans KR 폰트 -->
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Noto+Sans+KR:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+
+    <script>
+        tailwind.config = {
+            darkMode: 'class',
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Inter', 'Noto Sans KR', 'sans-serif'],
+                    },
+                },
+            },
+        };
+    </script>
+
+    <style>
+        /* 커스텀 스크롤바 및 테이블 가독성 보완 */
+        ::-webkit-scrollbar {
+            width: 8px;
+            height: 8px;
+        }
+        ::-webkit-scrollbar-track {
+            background: transparent;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: rgba(148, 163, 184, 0.45);
+            border-radius: 9999px;
+        }
+        ::-webkit-scrollbar-thumb:hover {
+            background: rgba(100, 116, 139, 0.7);
+        }
+        .tabular-nums {
+            font-variant-numeric: tabular-nums;
+        }
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateY(6px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+        .animate-fade-in {
+            animation: fadeIn 0.22s ease-out forwards;
+        }
+    </style>
+</head>
+<body class="bg-slate-50 text-slate-800 dark:bg-slate-950 dark:text-slate-100 min-h-screen transition-colors duration-200 selection:bg-indigo-500 selection:text-white">
+
+    <!-- 상단 헤더 바 -->
+    <header class="sticky top-0 z-30 bg-white/90 dark:bg-slate-900/90 backdrop-blur-md border-b border-slate-200/80 dark:border-slate-800/80">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+            <div class="flex flex-wrap items-center justify-between gap-3 py-3.5">
+                <!-- 왼쪽: 길드명 자리 & 권한 상태 -->
+                <div class="flex items-center gap-3 min-w-0">
+                    <div class="w-10 h-10 rounded-2xl bg-gradient-to-br from-indigo-600 to-violet-600 flex items-center justify-center text-white shadow-md shadow-indigo-500/20 shrink-0">
+                        <i data-lucide="shield" class="w-5 h-5"></i>
+                    </div>
+                    <div class="min-w-0">
+                        <div class="flex items-center gap-2">
+                            <h1 id="guild-name-display" class="text-lg sm:text-xl font-extrabold tracking-tight truncate text-slate-900 dark:text-white">
+                                길드명을 입력하세요
+                            </h1>
+                            <button id="edit-guild-name-btn" type="button"
+                                class="admin-only hidden p-1.5 rounded-lg text-slate-400 hover:text-indigo-600 hover:bg-indigo-50 dark:hover:bg-indigo-950/60 transition"
+                                title="길드명 수정">
+                                <i data-lucide="pencil" class="w-3.5 h-3.5"></i>
+                            </button>
+                        </div>
+                        <div class="flex flex-wrap items-center gap-2 mt-0.5">
+                            <span id="role-badge" class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300">
+                                <i data-lucide="eye" class="w-3 h-3"></i> 뷰어 모드 (읽기 전용)
+                            </span>
+                            <span class="text-[11px] text-slate-400 hidden sm:inline">
+                                • 로컬 자동 저장 활성화
+                            </span>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- 오른쪽: 백업/복원, 관리자 인증, 다크모드 -->
+                <div class="flex flex-wrap items-center gap-2">
+                    <!-- 백업 다운로드 -->
+                    <button id="export-json-btn" type="button"
+                        class="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold bg-slate-100 hover:bg-slate-200 text-slate-700 dark:bg-slate-800 dark:hover:bg-slate-700 dark:text-slate-200 transition"
+                        title="다른 PC로 옮길 수 있도록 현재 기록을 JSON 파일로 저장">
+                        <i data-lucide="download" class="w-3.5 h-3.5 text-indigo-600 dark:text-indigo-400"></i>
+                        <span>기록 백업</span>
+                    </button>
+
+                    <!-- 백업 불러오기 (관리자 전용) -->
+                    <button id="import-json-btn" type="button"
+                        class="admin-only hidden inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold bg-emerald-50 hover:bg-emerald-100 text-emerald-700 dark:bg-emerald-950/60 dark:hover:bg-emerald-900/70 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800/70 transition"
+                        title="저장해 둔 백업 파일(.json) 복원">
+                        <i data-lucide="upload" class="w-3.5 h-3.5"></i>
+                        <span>백업 복원</span>
+                    </button>
+                    <input type="file" id="import-json-input" accept="application/json,.json" class="hidden" />
+
+                    <!-- 관리자 인증 / 잠금 버튼 -->
+                    <button id="auth-toggle-btn" type="button"
+                        class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold bg-indigo-600 hover:bg-indigo-700 text-white shadow-sm shadow-indigo-500/20 transition">
+                        <i data-lucide="lock" class="w-3.5 h-3.5"></i>
+                        <span id="auth-btn-label">관리자 인증</span>
+                    </button>
+
+                    <!-- 테마 전환 -->
+                    <button id="theme-toggle-btn" type="button"
+                        class="p-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-600 dark:bg-slate-800 dark:hover:bg-slate-700 dark:text-slate-300 transition"
+                        title="라이트/다크 모드 전환">
+                        <i data-lucide="sun" id="theme-icon-sun" class="w-4 h-4 hidden dark:block"></i>
+                        <i data-lucide="moon" id="theme-icon-moon" class="w-4 h-4 block dark:hidden"></i>
+                    </button>
+                </div>
+            </div>
+
+            <!-- 4개 메인 네비게이션 탭 -->
+            <nav class="flex items-center gap-1.5 overflow-x-auto pb-2.5 pt-1 no-scrollbar" aria-label="메인 탭">
+                <button data-tab="weekly" type="button"
+                    class="tab-btn active inline-flex items-center gap-2 px-4 py-2 rounded-xl text-xs sm:text-sm font-bold whitespace-nowrap transition bg-indigo-600 text-white shadow-sm">
+                    <i data-lucide="users" class="w-4 h-4"></i>
+                    <span>1. 주차별 길드원 기록</span>
+                </button>
+                <button data-tab="summary" type="button"
+                    class="tab-btn inline-flex items-center gap-2 px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold whitespace-nowrap transition text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800/80">
+                    <i data-lucide="bar-chart-3" class="w-4 h-4"></i>
+                    <span>2. 주차별 데이터 합계</span>
+                </button>
+                <button data-tab="points" type="button"
+                    class="tab-btn inline-flex items-center gap-2 px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold whitespace-nowrap transition text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800/80">
+                    <i data-lucide="calculator" class="w-4 h-4"></i>
+                    <span>3. 점수 추가 내역</span>
+                </button>
+                <button data-tab="usage" type="button"
+                    class="tab-btn inline-flex items-center gap-2 px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold whitespace-nowrap transition text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800/80">
+                    <i data-lucide="gift" class="w-4 h-4"></i>
+                    <span>4. 점수 사용 내역</span>
+                </button>
+            </nav>
+        </div>
+    </header>
+
+    <!-- 메인 콘텐츠 영역 -->
+    <main class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-6">
+
+        <!-- ========================================================= -->
+        <!-- 1번째 탭: 주차별 길드원 기록 (목~수 기준, 수요일 23:49:59까지 수로 0점 경고) -->
+        <!-- ========================================================= -->
+        <section id="tab-weekly" class="tab-panel space-y-6 animate-fade-in">
+            <!-- 주차 선택 & 주차 추가/제거 바 -->
+            <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/80 dark:border-slate-800 p-4 sm:p-5 shadow-sm space-y-4">
+                <div class="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3">
+                    <div class="space-y-1">
+                        <div class="flex flex-wrap items-center gap-2">
+                            <span class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-indigo-50 text-indigo-700 dark:bg-indigo-950/70 dark:text-indigo-300">
+                                <i data-lucide="calendar-range" class="w-3 h-3"></i> 주간 기준: 목요일 ~ 수요일
+                            </span>
+                            <span id="wed-waterway-alert-status" class="hidden inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-extrabold bg-rose-100 text-rose-700 dark:bg-rose-950 dark:text-rose-300 border border-rose-200 dark:border-rose-800">
+                                <i data-lucide="alert-triangle" class="w-3 h-3"></i> 수요일 수로 미참여(0점) 경고 활성화 중 (~23:49:59)
+                            </span>
+                        </div>
+                        <h2 class="text-lg sm:text-xl font-extrabold text-slate-900 dark:text-white">
+                            주차별 길드원 활동 기록
+                        </h2>
+                    </div>
+
+                    <div class="flex flex-wrap items-center gap-2">
+                        <span id="week-admin-hint" class="text-xs text-slate-400">
+                            * 주차 추가/제거는 관리자 인증 후 가능합니다.
+                        </span>
+                        <button type="button" id="quick-create-week-btn"
+                            class="admin-only hidden inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold bg-indigo-600 hover:bg-indigo-700 text-white shadow-sm transition">
+                            <i data-lucide="calendar-plus" class="w-3.5 h-3.5"></i> 주차 추가
+                        </button>
+                        <button type="button" id="quick-remove-week-btn"
+                            class="admin-only hidden inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold bg-rose-50 hover:bg-rose-100 text-rose-700 dark:bg-rose-950/60 dark:hover:bg-rose-900/70 dark:text-rose-300 border border-rose-200 dark:border-rose-800/70 transition">
+                            <i data-lucide="calendar-minus" class="w-3.5 h-3.5"></i> 주차 제거
+                        </button>
+                    </div>
+                </div>
+
+                <!-- 조회 주차 선택 버튼 목록 -->
+                <div id="week-pills-container" class="flex flex-wrap items-center gap-2 pt-1">
+                    <!-- JS 동적 렌더링 -->
+                </div>
+            </div>
+
+            <!-- 주차별 핵심 KPI 카드 4종 -->
+            <div class="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4 tabular-nums">
+                <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/80 dark:border-slate-800 p-4 shadow-sm">
+                    <div class="text-xs font-semibold text-slate-400">기록 인원</div>
+                    <div id="kpi-week-members" class="mt-1 text-xl sm:text-2xl font-extrabold text-slate-900 dark:text-white">0명</div>
+                </div>
+                <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/80 dark:border-slate-800 p-4 shadow-sm">
+                    <div class="text-xs font-semibold text-slate-400">기여도 합계</div>
+                    <div id="kpi-week-contribution" class="mt-1 text-xl sm:text-2xl font-extrabold text-slate-900 dark:text-white">0</div>
+                </div>
+                <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/80 dark:border-slate-800 p-4 shadow-sm">
+                    <div class="text-xs font-semibold text-slate-400">플래그 합계</div>
+                    <div id="kpi-week-flag" class="mt-1 text-xl sm:text-2xl font-extrabold text-slate-900 dark:text-white">0</div>
+                </div>
+                <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/80 dark:border-slate-800 p-4 shadow-sm">
+                    <div class="text-xs font-semibold text-slate-400">수로 합계</div>
+                    <div id="kpi-week-waterway" class="mt-1 text-xl sm:text-2xl font-extrabold text-indigo-600 dark:text-indigo-400">0</div>
+                </div>
+            </div>
+
+            <!-- 길드원 기록 테이블 카드 -->
+            <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/80 dark:border-slate-800 shadow-sm overflow-hidden">
+                <div class="p-4 border-b border-slate-100 dark:border-slate-800 flex flex-col md:flex-row md:items-center md:justify-between gap-3">
+                    <div class="flex flex-wrap items-center gap-2">
+                        <div class="relative">
+                            <i data-lucide="search" class="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2"></i>
+                            <input type="text" id="weekly-search-input" placeholder="길드원 검색..."
+                                class="pl-9 pr-3 py-2 rounded-xl text-xs sm:text-sm bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 focus:outline-none focus:ring-2 focus:ring-indigo-500 w-44 sm:w-56" />
+                        </div>
+                        <select id="weekly-role-filter"
+                            class="px-3 py-2 rounded-xl text-xs sm:text-sm font-semibold bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                            <option value="ALL">전체 직위</option>
+                            <option value="길드마스터">길드마스터</option>
+                            <option value="부길드마스터">부길드마스터</option>
+                            <option value="간부">간부</option>
+                            <option value="길드원">길드원</option>
+                        </select>
+                        <select id="weekly-sort-select"
+                            class="px-3 py-2 rounded-xl text-xs sm:text-sm font-semibold bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                            <option value="role">직위순</option>
+                            <option value="waterway">수로 높은순</option>
+                            <option value="contribution">기여도 높은순</option>
+                            <option value="flag">플래그 높은순</option>
+                            <option value="name">이름순</option>
+                        </select>
+                    </div>
+
+                    <button type="button" id="open-add-member-btn"
+                        class="admin-only hidden inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs sm:text-sm font-bold bg-indigo-600 hover:bg-indigo-700 text-white shadow-sm transition self-start md:self-auto">
+                        <i data-lucide="user-plus" class="w-4 h-4"></i> 길드원 기록 추가
+                    </button>
+                </div>
+
+                <div class="overflow-x-auto">
+                    <table class="w-full text-left border-collapse">
+                        <thead>
+                            <tr class="bg-slate-50/90 dark:bg-slate-800/60 border-b border-slate-200/80 dark:border-slate-800 text-[11px] sm:text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                                <th class="py-3.5 px-4">번호</th>
+                                <th class="py-3.5 px-4">길드원</th>
+                                <th class="py-3.5 px-4">직위</th>
+                                <th class="py-3.5 px-4 text-right">기여도</th>
+                                <th class="py-3.5 px-4 text-right">플래그</th>
+                                <th class="py-3.5 px-4 text-right">수로</th>
+                                <th class="py-3.5 px-4">비고</th>
+                                <th class="py-3.5 px-4 text-center admin-only hidden">관리</th>
+                            </tr>
+                        </thead>
+                        <tbody id="weekly-table-body" class="divide-y divide-slate-100 dark:divide-slate-800/80 text-xs sm:text-sm tabular-nums">
+                            <!-- JS 동적 렌더링 -->
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </section>
+
+        <!-- ========================================================= -->
+        <!-- 2번째 탭: 주차별 데이터 합계 (주차별 합계 비교 + 길드원 누적 순위) -->
+        <!-- ========================================================= -->
+        <section id="tab-summary" class="tab-panel hidden space-y-6 animate-fade-in">
+            <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/80 dark:border-slate-800 p-5 shadow-sm flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+                <div>
+                    <h2 class="text-lg sm:text-xl font-extrabold text-slate-900 dark:text-white">
+                        주차별 데이터 합계 및 길드원 누적 통계
+                    </h2>
+                    <p class="text-xs sm:text-sm text-slate-500 dark:text-slate-400 mt-0.5">
+                        등록된 전체 주차(목~수)의 합계 추이와 길드원 누적 기여도·플래그·수로를 집계합니다.
+                    </p>
+                </div>
+                <span id="summary-total-weeks-pill" class="px-3 py-1.5 rounded-full text-xs font-bold bg-indigo-50 text-indigo-700 dark:bg-indigo-950/70 dark:text-indigo-300 self-start sm:self-auto tabular-nums">
+                    총 0개 주차 집계됨
+                </span>
+            </div>
+
+            <!-- 주차별 전체 합계 표 -->
+            <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/80 dark:border-slate-800 shadow-sm overflow-hidden">
+                <div class="px-5 py-4 border-b border-slate-100 dark:border-slate-800">
+                    <h3 class="text-base font-bold text-slate-900 dark:text-white">주차별 합계 요약</h3>
+                </div>
+                <div class="overflow-x-auto">
+                    <table class="w-full text-left border-collapse">
+                        <thead>
+                            <tr class="bg-slate-50/90 dark:bg-slate-800/60 border-b border-slate-200/80 dark:border-slate-800 text-[11px] sm:text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                                <th class="py-3.5 px-4">주차</th>
+                                <th class="py-3.5 px-4 text-right">참여 인원</th>
+                                <th class="py-3.5 px-4 text-right">기여도 합계</th>
+                                <th class="py-3.5 px-4 text-right">플래그 합계</th>
+                                <th class="py-3.5 px-4 text-right">수로 합계</th>
+                                <th class="py-3.5 px-4 text-right">전주 대비 수로</th>
+                            </tr>
+                        </thead>
+                        <tbody id="summary-weeks-body" class="divide-y divide-slate-100 dark:divide-slate-800/80 text-xs sm:text-sm tabular-nums">
+                            <!-- JS 동적 렌더링 -->
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+
+            <!-- 길드원별 전체 누적 합계 순위 -->
+            <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/80 dark:border-slate-800 shadow-sm overflow-hidden">
+                <div class="px-5 py-4 border-b border-slate-100 dark:border-slate-800">
+                    <h3 class="text-base font-bold text-slate-900 dark:text-white">길드원별 전체 누적 합계</h3>
+                </div>
+                <div class="overflow-x-auto">
+                    <table class="w-full text-left border-collapse">
+                        <thead>
+                            <tr class="bg-slate-50/90 dark:bg-slate-800/60 border-b border-slate-200/80 dark:border-slate-800 text-[11px] sm:text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                                <th class="py-3.5 px-4">순위</th>
+                                <th class="py-3.5 px-4">길드원</th>
+                                <th class="py-3.5 px-4">직위</th>
+                                <th class="py-3.5 px-4 text-right">참여 주차</th>
+                                <th class="py-3.5 px-4 text-right">누적 기여도</th>
+                                <th class="py-3.5 px-4 text-right">누적 플래그</th>
+                                <th class="py-3.5 px-4 text-right">누적 수로</th>
+                                <th class="py-3.5 px-4 text-right">주평균 수로</th>
+                            </tr>
+                        </thead>
+                        <tbody id="summary-members-body" class="divide-y divide-slate-100 dark:divide-slate-800/80 text-xs sm:text-sm tabular-nums">
+                            <!-- JS 동적 렌더링 -->
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </section>
+
+        <!-- ========================================================= -->
+        <!-- 3번째 탭: 점수 추가 내역 (기여도 / 플래그 / 수로점수 x10 / 길드이벤트 / 도전미션 / 추가 내역) -->
+        <!-- ========================================================= -->
+        <section id="tab-points" class="tab-panel hidden space-y-6 animate-fade-in">
+            <!-- 환산 공식 안내 & 관리자 설정 -->
+            <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/80 dark:border-slate-800 p-5 shadow-sm flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
+                <div class="space-y-1">
+                    <div class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-indigo-50 text-indigo-700 dark:bg-indigo-950/70 dark:text-indigo-300">
+                        <i data-lucide="sparkles" class="w-3 h-3"></i> 점수 적립 산출 공식
+                    </div>
+                    <h2 class="text-lg sm:text-xl font-extrabold text-slate-900 dark:text-white">
+                        길드원 점수 추가 내역 및 집계
+                    </h2>
+                    <p id="formula-description" class="text-xs sm:text-sm text-slate-600 dark:text-slate-300 tabular-nums">
+                        총 추가 점수 = (기여도 × 1) + (플래그 × 1) + (수로점수 × 10) + 길드이벤트 + 도전미션 + 추가 내역
+                    </p>
+                </div>
+
+                <div class="flex flex-wrap items-center gap-2">
+                    <button type="button" id="open-rates-modal-btn"
+                        class="admin-only hidden inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold bg-slate-100 hover:bg-slate-200 text-slate-700 dark:bg-slate-800 dark:hover:bg-slate-700 dark:text-slate-200 transition">
+                        <i data-lucide="sliders" class="w-3.5 h-3.5"></i> 환산 배율 설정
+                    </button>
+                    <button type="button" id="export-points-csv-btn"
+                        class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-bold bg-emerald-50 hover:bg-emerald-100 text-emerald-700 dark:bg-emerald-950/60 dark:hover:bg-emerald-900/70 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800/70 transition">
+                        <i data-lucide="file-spreadsheet" class="w-3.5 h-3.5"></i> CSV 내보내기
+                    </button>
+                </div>
+            </div>
+
+            <!-- 점수 추가 집계 메인 테이블 -->
+            <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/80 dark:border-slate-800 shadow-sm overflow-hidden">
+                <div class="p-4 border-b border-slate-100 dark:border-slate-800 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+                    <div class="relative">
+                        <i data-lucide="search" class="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2"></i>
+                        <input type="text" id="points-search-input" placeholder="길드원 검색..."
+                            class="pl-9 pr-3 py-2 rounded-xl text-xs sm:text-sm bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 focus:outline-none focus:ring-2 focus:ring-indigo-500 w-56 sm:w-64" />
+                    </div>
+                    <div class="text-xs text-slate-500 dark:text-slate-400">
+                        * <strong class="text-indigo-600 dark:text-indigo-400">현재 잔여 점수</strong> = 총 추가 점수 − 4번 탭 누적 사용 점수
+                    </div>
+                </div>
+
+                <div class="overflow-x-auto">
+                    <table class="w-full text-left border-collapse">
+                        <thead>
+                            <tr class="bg-slate-50/90 dark:bg-slate-800/60 border-b border-slate-200/80 dark:border-slate-800 text-[11px] sm:text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                                <th class="py-3.5 px-3">순위</th>
+                                <th class="py-3.5 px-3">길드원</th>
+                                <th class="py-3.5 px-3 text-right">기여도 점수</th>
+                                <th class="py-3.5 px-3 text-right">플래그 점수</th>
+                                <th class="py-3.5 px-3 text-right">수로 점수(×10)</th>
+                                <th class="py-3.5 px-3 text-right">길드이벤트</th>
+                                <th class="py-3.5 px-3 text-right">도전미션</th>
+                                <th class="py-3.5 px-3 text-right">추가 내역</th>
+                                <th class="py-3.5 px-3 text-right">총 추가 점수</th>
+                                <th class="py-3.5 px-3 text-right">사용 점수</th>
+                                <th class="py-3.5 px-3 text-right">현재 잔여</th>
+                            </tr>
+                        </thead>
+                        <tbody id="points-table-body" class="divide-y divide-slate-100 dark:divide-slate-800/80 text-xs sm:text-sm tabular-nums">
+                            <!-- JS 동적 렌더링 -->
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+
+            <!-- 점수 추가 내역 로그 -->
+            <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/80 dark:border-slate-800 shadow-sm overflow-hidden">
+                <div class="px-5 py-4 border-b border-slate-100 dark:border-slate-800 flex flex-wrap items-center justify-between gap-2">
+                    <div class="flex items-center gap-2">
+                        <h3 class="text-base font-bold text-slate-900 dark:text-white flex items-center gap-2">
+                            <i data-lucide="list-plus" class="w-4 h-4 text-violet-600"></i>
+                            점수 추가 내역 로그
+                        </h3>
+                        <span id="extra-entries-count" class="text-xs font-semibold text-slate-400">총 0건</span>
+                    </div>
+                    <button type="button" id="open-extra-modal-btn"
+                        class="admin-only hidden inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl text-xs font-bold bg-violet-600 hover:bg-violet-700 text-white shadow-sm transition">
+                        <i data-lucide="plus" class="w-3.5 h-3.5"></i> 추가
+                    </button>
+                </div>
+                <div class="overflow-x-auto">
+                    <table class="w-full text-left border-collapse">
+                        <thead>
+                            <tr class="bg-slate-50/90 dark:bg-slate-800/60 border-b border-slate-200/80 dark:border-slate-800 text-[11px] sm:text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                                <th class="py-3 px-4">일자</th>
+                                <th class="py-3 px-4">길드원</th>
+                                <th class="py-3 px-4">항목 / 추가 사유</th>
+                                <th class="py-3 px-4 text-right">추가 점수</th>
+                                <th class="py-3 px-4 text-center admin-only hidden">관리</th>
+                            </tr>
+                        </thead>
+                        <tbody id="extra-entries-body" class="divide-y divide-slate-100 dark:divide-slate-800/80 text-xs sm:text-sm tabular-nums">
+                            <!-- JS 동적 렌더링 -->
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </section>
+
+        <!-- ========================================================= -->
+        <!-- 4번째 탭: 점수 사용 내역 (잔여 조회 + 사용 내역 목록) -->
+        <!-- ========================================================= -->
+        <section id="tab-usage" class="tab-panel hidden space-y-6 animate-fade-in">
+            <!-- 사용 내역 안내 배너 -->
+            <div class="bg-white dark:bg-slate-900 rounded-2xl border-2 border-indigo-500/20 dark:border-indigo-400/20 p-5 shadow-sm">
+                <div class="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
+                    <div class="space-y-1">
+                        <div class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-amber-50 text-amber-700 dark:bg-amber-950/70 dark:text-amber-300">
+                            <i data-lucide="coins" class="w-3 h-3"></i> 점수 사용 내역
+                        </div>
+                        <h2 class="text-xl font-extrabold text-slate-900 dark:text-white">
+                            길드원 점수 사용 내역
+                        </h2>
+                        <p class="text-xs sm:text-sm text-slate-600 dark:text-slate-300">
+                            3번 탭에서 적립된 점수의 사용 내역을 기록하고 길드원별 잔여 점수를 확인합니다.
+                        </p>
+                    </div>
+                    <div class="admin-only hidden flex flex-wrap items-center gap-2">
+                        <button type="button" id="open-usage-modal-btn"
+                            class="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl text-xs sm:text-sm font-bold bg-indigo-600 hover:bg-indigo-700 text-white shadow-sm transition">
+                            <i data-lucide="plus-circle" class="w-4 h-4"></i> 사용 내역 등록
+                        </button>
+                        <button type="button" id="open-options-modal-btn"
+                            class="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl text-xs sm:text-sm font-bold bg-slate-100 hover:bg-slate-200 text-slate-700 dark:bg-slate-800 dark:hover:bg-slate-700 dark:text-slate-200 transition">
+                            <i data-lucide="list-checks" class="w-4 h-4"></i> 항목 선택지 관리
+                        </button>
+                    </div>
+                </div>
+
+                <!-- 빠른 길드원 포인트 조회 바 -->
+                <div class="mt-4 pt-4 border-t border-slate-100 dark:border-slate-800 flex flex-col md:flex-row md:items-center justify-between gap-4">
+                    <div class="flex items-center gap-2.5">
+                        <label for="usage-member-lookup" class="text-xs font-bold text-slate-600 dark:text-slate-300 whitespace-nowrap">
+                            길드원 잔여 점수 조회:
+                        </label>
+                        <select id="usage-member-lookup"
+                            class="px-3 py-2 rounded-xl text-xs sm:text-sm font-semibold bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 focus:outline-none focus:ring-2 focus:ring-indigo-500 min-w-[180px]">
+                            <!-- JS 동적 렌더링 -->
+                        </select>
+                    </div>
+
+                    <div id="usage-lookup-summary" class="grid grid-cols-3 gap-3 sm:gap-6 text-right tabular-nums">
+                        <div>
+                            <div class="text-[11px] text-slate-400">총 추가 점수</div>
+                            <div id="lookup-earned" class="text-sm sm:text-base font-bold text-slate-800 dark:text-slate-100">0</div>
+                        </div>
+                        <div>
+                            <div class="text-[11px] text-slate-400">누적 사용</div>
+                            <div id="lookup-used" class="text-sm sm:text-base font-bold text-rose-600 dark:text-rose-400">0</div>
+                        </div>
+                        <div>
+                            <div class="text-[11px] text-slate-400">현재 잔여</div>
+                            <div id="lookup-balance" class="text-sm sm:text-base font-extrabold text-indigo-600 dark:text-indigo-400">0</div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 점수 사용 내역 테이블 -->
+            <div class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200/80 dark:border-slate-800 shadow-sm overflow-hidden">
+                <div class="p-4 border-b border-slate-100 dark:border-slate-800 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+                    <div class="flex items-center gap-2">
+                        <h3 class="text-base font-bold text-slate-900 dark:text-white">점수 사용 내역 목록</h3>
+                        <span id="usage-records-badge" class="px-2 py-0.5 rounded-full text-xs font-bold bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 tabular-nums">
+                            0건
+                        </span>
+                    </div>
+                    <button type="button" id="table-open-usage-modal-btn"
+                        class="admin-only hidden inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl text-xs font-bold bg-indigo-50 hover:bg-indigo-100 text-indigo-700 dark:bg-indigo-950/70 dark:hover:bg-indigo-900/70 dark:text-indigo-300 transition">
+                        <i data-lucide="plus" class="w-3.5 h-3.5"></i> 사용 내역 등록
+                    </button>
+                </div>
+
+                <div class="overflow-x-auto">
+                    <table class="w-full text-left border-collapse">
+                        <thead>
+                            <tr class="bg-slate-50/90 dark:bg-slate-800/60 border-b border-slate-200/80 dark:border-slate-800 text-[11px] sm:text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                                <th class="py-3.5 px-4">일자</th>
+                                <th class="py-3.5 px-4">길드원</th>
+                                <th class="py-3.5 px-4">사용 항목</th>
+                                <th class="py-3.5 px-4 text-right">사용 점수</th>
+                                <th class="py-3.5 px-4">메모</th>
+                                <th class="py-3.5 px-4 text-center admin-only hidden">관리</th>
+                            </tr>
+                        </thead>
+                        <tbody id="usage-table-body" class="divide-y divide-slate-100 dark:divide-slate-800/80 text-xs sm:text-sm tabular-nums">
+                            <!-- JS 동적 렌더링 -->
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </section>
+    </main>
+
+    <!-- ========================================================= -->
+    <!-- 각종 모달 (관리자 인증 / 길드명 수정 / 주차 추가 / 길드원 / 추가내역 / 배율 / 사용기록 / 선택지관리) -->
+    <!-- ========================================================= -->
+
+    <!-- 1. 관리자 인증 모달 -->
+    <div id="auth-modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-950/60 backdrop-blur-xs p-4">
+        <div class="bg-white dark:bg-slate-900 rounded-2xl max-w-md w-full p-6 border border-slate-200 dark:border-slate-800 shadow-2xl animate-fade-in">
+            <div class="flex items-center justify-between mb-4">
+                <h3 id="auth-modal-title" class="text-lg font-extrabold text-slate-900 dark:text-white flex items-center gap-2">
+                    <i data-lucide="key-round" class="w-5 h-5 text-indigo-600"></i>
+                    <span>관리자 비밀번호 인증</span>
+                </h3>
+                <button type="button" data-close-modal="auth-modal" class="p-1.5 rounded-lg text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800">
+                    <i data-lucide="x" class="w-4 h-4"></i>
+                </button>
+            </div>
+            <p id="auth-modal-desc" class="text-xs sm:text-sm text-slate-600 dark:text-slate-300 mb-4">
+                최초 설정 시 입력한 비밀번호로 이 길드 데이터의 수정 권한이 잠금 설정됩니다.
+            </p>
+            <form id="auth-form" class="space-y-4">
+                <div>
+                    <label class="block text-xs font-bold text-slate-600 dark:text-slate-300 mb-1">비밀번호</label>
+                    <input type="password" id="auth-password-input" required placeholder="비밀번호 입력"
+                        class="w-full px-3.5 py-2.5 rounded-xl text-sm bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+                </div>
+                <p id="auth-error-msg" class="text-xs font-semibold text-rose-600 hidden"></p>
+                <div class="flex justify-end gap-2 pt-2">
+                    <button type="button" data-close-modal="auth-modal" class="px-4 py-2 rounded-xl text-xs font-bold bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300">취소</button>
+                    <button type="submit" id="auth-submit-btn" class="px-4 py-2 rounded-xl text-xs font-bold bg-indigo-600 hover:bg-indigo-700 text-white">확인</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- 2. 길드명 수정 모달 -->
+    <div id="guild-name-modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-950/60 backdrop-blur-xs p-4">
+        <div class="bg-white dark:bg-slate-900 rounded-2xl max-w-md w-full p-6 border border-slate-200 dark:border-slate-800 shadow-2xl animate-fade-in">
+            <div class="flex items-center justify-between mb-4">
+                <h3 class="text-lg font-extrabold text-slate-900 dark:text-white">길드명 설정</h3>
+                <button type="button" data-close-modal="guild-name-modal" class="p-1.5 rounded-lg text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800">
+                    <i data-lucide="x" class="w-4 h-4"></i>
+                </button>
+            </div>
+            <form id="guild-name-form" class="space-y-4">
+                <div>
+                    <label class="block text-xs font-bold text-slate-600 dark:text-slate-300 mb-1">길드명</label>
+                    <input type="text" id="guild-name-input" required maxlength="30" placeholder="예: 여명길드"
+                        class="w-full px-3.5 py-2.5 rounded-xl text-sm bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+                </div>
+                <div class="flex justify-end gap-2">
+                    <button type="button" data-close-modal="guild-name-modal" class="px-4 py-2 rounded-xl text-xs font-bold bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300">취소</button>
+                    <button type="submit" class="px-4 py-2 rounded-xl text-xs font-bold bg-indigo-600 hover:bg-indigo-700 text-white">저장</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- 3. 새 주차 추가 모달 -->
+    <div id="add-week-modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-950/60 backdrop-blur-xs p-4">
+        <div class="bg-white dark:bg-slate-900 rounded-2xl max-w-md w-full p-6 border border-slate-200 dark:border-slate-800 shadow-2xl animate-fade-in">
+            <div class="flex items-center justify-between mb-4">
+                <h3 class="text-lg font-extrabold text-slate-900 dark:text-white">새 조회 주차 추가</h3>
+                <button type="button" data-close-modal="add-week-modal" class="p-1.5 rounded-lg text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800">
+                    <i data-lucide="x" class="w-4 h-4"></i>
+                </button>
+            </div>
+            <form id="add-week-form" class="space-y-4">
+                <div>
+                    <label class="block text-xs font-bold text-slate-600 dark:text-slate-300 mb-1">주차 이름</label>
+                    <input type="text" id="new-week-label" required placeholder="예: 12월 2주차"
+                        class="w-full px-3.5 py-2.5 rounded-xl text-sm bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+                </div>
+                <label class="flex items-center gap-2.5 text-xs sm:text-sm text-slate-700 dark:text-slate-200 cursor-pointer select-none">
+                    <input type="checkbox" id="copy-prev-roster" checked class="w-4 h-4 rounded text-indigo-600 focus:ring-indigo-500" />
+                    <span>직전 주차 길드원 명단 및 직위 불러오기 (점수는 0으로 초기화)</span>
+                </label>
+                <div class="flex justify-end gap-2 pt-2">
+                    <button type="button" data-close-modal="add-week-modal" class="px-4 py-2 rounded-xl text-xs font-bold bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300">취소</button>
+                    <button type="submit" class="px-4 py-2 rounded-xl text-xs font-bold bg-indigo-600 hover:bg-indigo-700 text-white">주차 생성</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- 4. 길드원 추가 / 수정 모달 -->
+    <div id="member-modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-950/60 backdrop-blur-xs p-4">
+        <div class="bg-white dark:bg-slate-900 rounded-2xl max-w-lg w-full p-6 border border-slate-200 dark:border-slate-800 shadow-2xl animate-fade-in">
+            <div class="flex items-center justify-between mb-4">
+                <h3 id="member-modal-title" class="text-lg font-extrabold text-slate-900 dark:text-white">길드원 기록 추가</h3>
+                <button type="button" data-close-modal="member-modal" class="p-1.5 rounded-lg text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800">
+                    <i data-lucide="x" class="w-4 h-4"></i>
+                </button>
+            </div>
+            <form id="member-form" class="space-y-4">
+                <input type="hidden" id="member-edit-index" />
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div>
+                        <label class="block text-xs font-bold text-slate-600 dark:text-slate-300 mb-1">길드원 닉네임</label>
+                        <input type="text" id="member-name" required placeholder="닉네임"
+                            class="w-full px-3.5 py-2 rounded-xl text-sm bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+                    </div>
+                    <div>
+                        <label class="block text-xs font-bold text-slate-600 dark:text-slate-300 mb-1">직위</label>
+                        <select id="member-role"
+                            class="w-full px-3.5 py-2 rounded-xl text-sm bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                            <option value="길드마스터">길드마스터</option>
+                            <option value="부길드마스터">부길드마스터</option>
+                            <option value="간부">간부</option>
+                            <option value="길드원" selected>길드원</option>
+                        </select>
+                    </div>
+                </div>
+                <div class="grid grid-cols-3 gap-3">
+                    <div>
+                        <label class="block text-xs font-bold text-slate-600 dark:text-slate-300 mb-1">기여도</label>
+                        <input type="number" id="member-contribution" value="0" step="any" required
+                            class="w-full px-3 py-2 rounded-xl text-sm bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 focus:outline-none focus:ring-2 focus:ring-indigo-500 tabular-nums" />
+                    </div>
+                    <div>
+                        <label class="block text-xs font-bold text-slate-600 dark:text-slate-300 mb-1">플래그</label>
+                        <input type="number" id="member-flag" value="0" step="any" required
+                            class="w-full px-3 py-2 rounded-xl text-sm bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 focus:outline-none focus:ring-2 focus:ring-indigo-500 tabular-nums" />
+                    </div>
+                    <div>
+                        <label class="block text-xs font-bold text-slate-600 dark:text-slate-300 mb-1">수로</label>
+                        <input type="number" id="member-waterway" value="0" step="any" required
+                            class="w-full px-3 py-2 rounded-xl text-sm bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 focus:outline-none focus:ring-2 focus:ring-indigo-500 tabular-nums" />
+                    </div>
+                </div>
+                <div class="grid grid-cols-2 gap-3">
+                    <div>
+                        <label class="block text-xs font-bold text-slate-600 dark:text-slate-300 mb-1">길드이벤트 점수</label>
+                        <input type="number" id="member-guild-event" value="0" step="any" required
+                            class="w-full px-3 py-2 rounded-xl text-sm bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 focus:outline-none focus:ring-2 focus:ring-indigo-500 tabular-nums" />
+                    </div>
+                    <div>
+                        <label class="block text-xs font-bold text-slate-600 dark:text-slate-300 mb-1">도전미션 점수</label>
+                        <input type="number" id="member-challenge-mission" value="0" step="any" required
+                            class="w-full px-3 py-2 rounded-xl text-sm bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 focus:outline-none focus:ring-2 focus:ring-indigo-500 tabular-nums" />
+                    </div>
+                </div>
+                <div>
+                    <label class="block text-xs font-bold text-slate-600 dark:text-slate-300 mb-1">비고</label>
+                    <input type="text" id="member-note" placeholder="메모 (선택)"
+                        class="w-full px-3.5 py-2 rounded-xl text-sm bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+                </div>
+                <div class="flex justify-end gap-2 pt-2">
+                    <button type="button" data-close-modal="member-modal" class="px-4 py-2 rounded-xl text-xs font-bold bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300">취소</button>
+                    <button type="submit" class="px-4 py-2 rounded-xl text-xs font-bold bg-indigo-600 hover:bg-indigo-700 text-white">저장</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- 5. 점수 추가 내역 등록 모달 (길드이벤트 / 도전미션 / 추가 내역) -->
+    <div id="extra-modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-950/60 backdrop-blur-xs p-4">
+        <div class="bg-white dark:bg-slate-900 rounded-2xl max-w-md w-full p-6 border border-slate-200 dark:border-slate-800 shadow-2xl animate-fade-in">
+            <div class="flex items-center justify-between mb-4">
+                <h3 class="text-lg font-extrabold text-slate-900 dark:text-white">점수 추가 내역 등록</h3>
+                <button type="button" data-close-modal="extra-modal" class="p-1.5 rounded-lg text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800">
+                    <i data-lucide="x" class="w-4 h-4"></i>
+                </button>
+            </div>
+            <form id="extra-form" class="space-y-4">
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div>
+                        <label class="block text-xs font-bold text-slate-600 dark:text-slate-300 mb-1">일자</label>
+                        <input type="date" id="extra-date" required
+                            class="w-full px-3 py-2 rounded-xl text-sm bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+                    </div>
+                    <div>
+                        <label class="block text-xs font-bold text-slate-600 dark:text-slate-300 mb-1">길드원</label>
+                        <select id="extra-member" required
+                            class="w-full px-3 py-2 rounded-xl text-sm bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                        </select>
+                    </div>
+                </div>
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div>
+                        <label class="block text-xs font-bold text-slate-600 dark:text-slate-300 mb-1">반영 항목</label>
+                        <select id="extra-target-type"
+                            class="w-full px-3 py-2 rounded-xl text-sm bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                            <option value="EXTRA">추가 내역</option>
+                            <option value="GUILD_EVENT">길드이벤트</option>
+                            <option value="CHALLENGE_MISSION">도전미션</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label class="block text-xs font-bold text-slate-600 dark:text-slate-300 mb-1">점수 (+가산 / -차감)</label>
+                        <input type="number" id="extra-points" required step="any" placeholder="예: 100 또는 -50"
+                            class="w-full px-3 py-2 rounded-xl text-sm bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 focus:outline-none focus:ring-2 focus:ring-indigo-500 tabular-nums" />
+                    </div>
+                </div>
+                <div>
+                    <label class="block text-xs font-bold text-slate-600 dark:text-slate-300 mb-1">사유 / 내역</label>
+                    <input type="text" id="extra-reason" required placeholder="예: 길드 이벤트 참여 보너스 / 도전 미션 달성"
+                        class="w-full px-3.5 py-2 rounded-xl text-sm bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+                </div>
+                <div class="flex justify-end gap-2 pt-2">
+                    <button type="button" data-close-modal="extra-modal" class="px-4 py-2 rounded-xl text-xs font-bold bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300">취소</button>
+                    <button type="submit" class="px-4 py-2 rounded-xl text-xs font-bold bg-violet-600 hover:bg-violet-700 text-white">등록</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- 6. 환산 배율 설정 모달 -->
+    <div id="rates-modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-950/60 backdrop-blur-xs p-4">
+        <div class="bg-white dark:bg-slate-900 rounded-2xl max-w-md w-full p-6 border border-slate-200 dark:border-slate-800 shadow-2xl animate-fade-in">
+            <div class="flex items-center justify-between mb-4">
+                <h3 class="text-lg font-extrabold text-slate-900 dark:text-white">항목별 점수 환산 배율</h3>
+                <button type="button" data-close-modal="rates-modal" class="p-1.5 rounded-lg text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800">
+                    <i data-lucide="x" class="w-4 h-4"></i>
+                </button>
+            </div>
+            <form id="rates-form" class="space-y-4">
+                <div>
+                    <label class="block text-xs font-bold text-slate-600 dark:text-slate-300 mb-1">기여도 배율</label>
+                    <input type="number" id="rate-contribution" step="any" required
+                        class="w-full px-3.5 py-2 rounded-xl text-sm bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 tabular-nums" />
+                </div>
+                <div>
+                    <label class="block text-xs font-bold text-slate-600 dark:text-slate-300 mb-1">플래그 배율</label>
+                    <input type="number" id="rate-flag" step="any" required
+                        class="w-full px-3.5 py-2 rounded-xl text-sm bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 tabular-nums" />
+                </div>
+                <div>
+                    <label class="block text-xs font-bold text-slate-600 dark:text-slate-300 mb-1">수로 점수 배율 (기본 ×10)</label>
+                    <input type="number" id="rate-waterway" step="any" required
+                        class="w-full px-3.5 py-2 rounded-xl text-sm bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 tabular-nums" />
+                </div>
+                <div class="flex justify-end gap-2 pt-2">
+                    <button type="button" data-close-modal="rates-modal" class="px-4 py-2 rounded-xl text-xs font-bold bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300">취소</button>
+                    <button type="submit" class="px-4 py-2 rounded-xl text-xs font-bold bg-indigo-600 hover:bg-indigo-700 text-white">배율 저장</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- 7. 점수 사용 내역 등록 & 수정 모달 (선택지 선택 + 직접 기입 + 선택지 즉시 추가) -->
+    <div id="usage-modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-950/60 backdrop-blur-xs p-4">
+        <div class="bg-white dark:bg-slate-900 rounded-2xl max-w-lg w-full p-6 border border-slate-200 dark:border-slate-800 shadow-2xl animate-fade-in max-h-[92vh] overflow-y-auto">
+            <div class="flex items-center justify-between mb-4">
+                <h3 id="usage-modal-title" class="text-lg font-extrabold text-slate-900 dark:text-white">점수 사용 내역 등록</h3>
+                <button type="button" data-close-modal="usage-modal" class="p-1.5 rounded-lg text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800">
+                    <i data-lucide="x" class="w-4 h-4"></i>
+                </button>
+            </div>
+            <form id="usage-form" class="space-y-4">
+                <input type="hidden" id="usage-edit-id" />
+
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div>
+                        <label class="block text-xs font-bold text-slate-600 dark:text-slate-300 mb-1">일자</label>
+                        <input type="date" id="usage-date" required
+                            class="w-full px-3 py-2 rounded-xl text-sm bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+                    </div>
+                    <div>
+                        <label class="block text-xs font-bold text-slate-600 dark:text-slate-300 mb-1">길드원</label>
+                        <select id="usage-member" required
+                            class="w-full px-3 py-2 rounded-xl text-sm bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                        </select>
+                    </div>
+                </div>
+
+                <div>
+                    <label class="block text-xs font-bold text-slate-600 dark:text-slate-300 mb-1">사용 점수 (양수 입력)</label>
+                    <input type="number" id="usage-amount" min="0.1" step="any" required placeholder="예: 200"
+                        class="w-full px-3 py-2 rounded-xl text-sm bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 focus:outline-none focus:ring-2 focus:ring-indigo-500 tabular-nums" />
+                </div>
+
+                <!-- 항목 선택지 + 직접 기입 + 선택지 추가 -->
+                <div class="space-y-2 p-3.5 rounded-xl bg-slate-50 dark:bg-slate-800/70 border border-slate-200/80 dark:border-slate-700">
+                    <div class="flex items-center justify-between">
+                        <label class="text-xs font-bold text-slate-700 dark:text-slate-200">사용 항목 선택 또는 직접 기입</label>
+                        <button type="button" id="add-new-option-inline-btn"
+                            class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-bold bg-indigo-50 hover:bg-indigo-100 text-indigo-700 dark:bg-indigo-950 dark:hover:bg-indigo-900 dark:text-indigo-300 transition">
+                            <i data-lucide="bookmark-plus" class="w-3 h-3"></i> 기입한 항목 선택지에 추가
+                        </button>
+                    </div>
+
+                    <select id="usage-category-select"
+                        class="w-full px-3 py-2 rounded-xl text-sm bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                        <!-- JS 동적 렌더링 -->
+                    </select>
+
+                    <input type="text" id="usage-category-custom" required placeholder="선택지를 고르거나 원하는 사용 항목명을 직접 입력하세요"
+                        class="w-full px-3 py-2 rounded-xl text-sm bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+                </div>
+
+                <div>
+                    <label class="block text-xs font-bold text-slate-600 dark:text-slate-300 mb-1">메모 (선택)</label>
+                    <input type="text" id="usage-memo" placeholder="예: 12월 1주차 경매 낙찰 / 정산 완료"
+                        class="w-full px-3.5 py-2 rounded-xl text-sm bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+                </div>
+
+                <div class="flex justify-end gap-2 pt-2">
+                    <button type="button" data-close-modal="usage-modal" class="px-4 py-2 rounded-xl text-xs font-bold bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300">취소</button>
+                    <button type="submit" class="px-4 py-2 rounded-xl text-xs font-bold bg-indigo-600 hover:bg-indigo-700 text-white">저장하기</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- 8. 사용 항목 선택지 관리 모달 -->
+    <div id="options-modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-950/60 backdrop-blur-xs p-4">
+        <div class="bg-white dark:bg-slate-900 rounded-2xl max-w-md w-full p-6 border border-slate-200 dark:border-slate-800 shadow-2xl animate-fade-in">
+            <div class="flex items-center justify-between mb-4">
+                <h3 class="text-lg font-extrabold text-slate-900 dark:text-white">점수 사용 항목 선택지 관리</h3>
+                <button type="button" data-close-modal="options-modal" class="p-1.5 rounded-lg text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800">
+                    <i data-lucide="x" class="w-4 h-4"></i>
+                </button>
+            </div>
+            <form id="add-option-form" class="flex gap-2 mb-4">
+                <input type="text" id="new-option-input" required placeholder="새 사용 항목명 입력 (예: 길드 상점 물약)"
+                    class="flex-1 px-3 py-2 rounded-xl text-sm bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+                <button type="submit" class="px-3.5 py-2 rounded-xl text-xs font-bold bg-indigo-600 hover:bg-indigo-700 text-white shrink-0">추가</button>
+            </form>
+            <div id="options-list-container" class="max-h-60 overflow-y-auto divide-y divide-slate-100 dark:divide-slate-800 text-sm">
+                <!-- JS 동적 렌더링 -->
+            </div>
+            <div class="flex justify-end mt-4">
+                <button type="button" data-close-modal="options-modal" class="px-4 py-2 rounded-xl text-xs font-bold bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300">닫기</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- 토스트 알림 컨테이너 -->
+    <div id="toast-container" class="fixed bottom-5 right-5 z-[60] flex flex-col gap-2 pointer-events-none"></div>
+
+    <script>
+        /* =====================================================================
+         * 1. 상수 및 초기 데이터 구조
+         * ===================================================================== */
+        const STORAGE_KEY = 'GUILD_ACTIVITY_POINT_SYSTEM_V1';
+        const ROLE_ORDER = {
+            '길드마스터': 1,
+            '부길드마스터': 2,
+            '간부': 3,
+            '길드원': 4,
+        };
+
+        const DEFAULT_DATA = {
+            guildName: '길드명을 입력하세요',
+            adminPinHash: null,
+            activeTab: 'weekly',
+            selectedWeekId: 'week-1',
+            rates: {
+                contribution: 1,
+                flag: 1,
+                waterway: 10,
+            },
+            weeks: [
+                {
+                    id: 'week-1',
+                    label: '12월 1주차',
+                    members: [
+                        { name: '여명마스터', role: '길드마스터', contribution: 1450, flag: 35, waterway: 520, guildEvent: 100, challengeMission: 80, note: '주간 운영' },
+                        { name: '서리부마', role: '부길드마스터', contribution: 1320, flag: 32, waterway: 490, guildEvent: 100, challengeMission: 60, note: '' },
+                        { name: '노을간부', role: '간부', contribution: 1180, flag: 28, waterway: 440, guildEvent: 50, challengeMission: 60, note: '' },
+                        { name: '푸른바람', role: '길드원', contribution: 1050, flag: 25, waterway: 410, guildEvent: 50, challengeMission: 40, note: '' },
+                        { name: '은빛화살', role: '길드원', contribution: 920, flag: 20, waterway: 360, guildEvent: 0, challengeMission: 40, note: '' },
+                    ],
+                },
+            ],
+            extraPoints: [
+                {
+                    id: 'extra-1',
+                    date: new Date().toISOString().slice(0, 10),
+                    member: '여명마스터',
+                    targetType: 'EXTRA',
+                    points: 50,
+                    reason: '길드 이벤트 진행 가산점',
+                },
+            ],
+            usageOptions: [
+                '길드 경매 참여',
+                '보스/레이드 분배',
+                '출석/기여 보상 지급',
+                '길드 상점 교환',
+                '기타 정산',
+            ],
+            usageRecords: [
+                {
+                    id: 'use-1',
+                    date: new Date().toISOString().slice(0, 10),
+                    member: '푸른바람',
+                    type: 'USE',
+                    category: '길드 경매 참여',
+                    amount: 300,
+                    memo: '주간 보상 교환',
+                },
+            ],
+        };
+
+        let state = loadState();
+        let isAdmin = false;
+
+        /* =====================================================================
+         * 2. 상태 저장/불러오기 및 유틸리티
+         * ===================================================================== */
+        function loadState() {
+            try {
+                const raw = localStorage.getItem(STORAGE_KEY);
+                if (!raw) return structuredClone(DEFAULT_DATA);
+                const parsed = JSON.parse(raw);
+                return {
+                    ...structuredClone(DEFAULT_DATA),
+                    ...parsed,
+                    rates: {
+                        ...structuredClone(DEFAULT_DATA.rates),
+                        ...(parsed.rates || {}),
+                    },
+                    weeks: Array.isArray(parsed.weeks) && parsed.weeks.length > 0
+                        ? parsed.weeks
+                        : structuredClone(DEFAULT_DATA.weeks),
+                    extraPoints: Array.isArray(parsed.extraPoints) ? parsed.extraPoints : [],
+                    usageOptions: Array.isArray(parsed.usageOptions) && parsed.usageOptions.length > 0
+                        ? parsed.usageOptions
+                        : structuredClone(DEFAULT_DATA.usageOptions),
+                    usageRecords: Array.isArray(parsed.usageRecords) ? parsed.usageRecords : [],
+                };
+            } catch (err) {
+                console.error('데이터 로드 오류:', err);
+                return structuredClone(DEFAULT_DATA);
+            }
+        }
+
+        function saveState() {
+            try {
+                localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+            } catch (err) {
+                console.error('데이터 저장 오류:', err);
+                showToast('브라우저 저장 공간 한도에 도달했습니다. JSON 백업을 권장합니다.', 'error');
+            }
+        }
+
+        function showToast(message, type = 'info') {
+            const container = document.getElementById('toast-container');
+            const toast = document.createElement('div');
+            const colorMap = {
+                info: 'bg-slate-900 text-white dark:bg-white dark:text-slate-900',
+                success: 'bg-emerald-600 text-white',
+                error: 'bg-rose-600 text-white',
+            };
+            toast.className = `px-4 py-2.5 rounded-xl text-xs sm:text-sm font-bold shadow-lg pointer-events-auto animate-fade-in ${colorMap[type] || colorMap.info}`;
+            toast.textContent = message;
+            container.appendChild(toast);
+            setTimeout(() => {
+                toast.style.opacity = '0';
+                toast.style.transition = 'opacity 0.25s ease';
+                setTimeout(() => toast.remove(), 260);
+            }, 2600);
+        }
+
+        async function hashPin(pin) {
+            const encoder = new TextEncoder();
+            const data = encoder.encode(pin);
+            const hashBuffer = await crypto.subtle.digest('SHA-256', data);
+            return Array.from(new Uint8Array(hashBuffer))
+                .map((b) => b.toString(16).padStart(2, '0'))
+                .join('');
+        }
+
+        function assertAdmin() {
+            if (!isAdmin) {
+                showToast('관리자 인증 후 수정할 수 있습니다.', 'error');
+                openAuthModal();
+                return false;
+            }
+            return true;
+        }
+
+        function formatNum(num) {
+            const n = Number(num) || 0;
+            return Number.isInteger(n) ? n.toLocaleString('ko-KR') : n.toLocaleString('ko-KR', { maximumFractionDigits: 2 });
+        }
+
+        function escapeHtml(str) {
+            return String(str ?? '')
+                .replace(/&/g, '&amp;')
+                .replace(/</g, '&lt;')
+                .replace(/>/g, '&gt;')
+                .replace(/"/g, '&quot;');
+        }
+
+        /* =====================================================================
+         * 3. 데이터 집계 계산 엔진 (주차별 / 누적 / 점수추가 / 사용기록)
+         * ===================================================================== */
+        function getAllKnownMembers() {
+            const map = new Map();
+            state.weeks.forEach((week) => {
+                (week.members || []).forEach((m) => {
+                    if (!m.name) return;
+                    map.set(m.name, m.role || '길드원');
+                });
+            });
+            state.extraPoints.forEach((e) => {
+                if (e.member && !map.has(e.member)) map.set(e.member, '길드원');
+            });
+            state.usageRecords.forEach((u) => {
+                if (u.member && !map.has(u.member)) map.set(u.member, '길드원');
+            });
+            return Array.from(map.entries()).map(([name, role]) => ({ name, role }));
+        }
+
+        function computePointsSummary() {
+            const members = getAllKnownMembers();
+            const summaryMap = new Map();
+
+            members.forEach(({ name, role }) => {
+                summaryMap.set(name, {
+                    name,
+                    role,
+                    rawContribution: 0,
+                    rawFlag: 0,
+                    rawWaterway: 0,
+                    contributionScore: 0,
+                    flagScore: 0,
+                    waterwayScore: 0,
+                    guildEventScore: 0,
+                    challengeMissionScore: 0,
+                    extraScore: 0,
+                    earnedScore: 0,
+                    usedScore: 0,
+                    balanceScore: 0,
+                });
+            });
+
+            state.weeks.forEach((week) => {
+                (week.members || []).forEach((m) => {
+                    const entry = summaryMap.get(m.name);
+                    if (!entry) return;
+                    const c = Number(m.contribution) || 0;
+                    const f = Number(m.flag) || 0;
+                    const w = Number(m.waterway) || 0;
+                    const ge = Number(m.guildEvent) || 0;
+                    const cm = Number(m.challengeMission) || 0;
+
+                    entry.rawContribution += c;
+                    entry.rawFlag += f;
+                    entry.rawWaterway += w;
+                    entry.contributionScore += c * Number(state.rates.contribution ?? 1);
+                    entry.flagScore += f * Number(state.rates.flag ?? 1);
+                    entry.waterwayScore += w * Number(state.rates.waterway ?? 10);
+                    entry.guildEventScore += ge;
+                    entry.challengeMissionScore += cm;
+                });
+            });
+
+            state.extraPoints.forEach((ex) => {
+                const entry = summaryMap.get(ex.member);
+                if (!entry) return;
+                const pts = Number(ex.points) || 0;
+                if (ex.targetType === 'GUILD_EVENT') {
+                    entry.guildEventScore += pts;
+                } else if (ex.targetType === 'CHALLENGE_MISSION') {
+                    entry.challengeMissionScore += pts;
+                } else {
+                    entry.extraScore += pts;
+                }
+            });
+
+            state.usageRecords.forEach((rec) => {
+                const entry = summaryMap.get(rec.member);
+                if (!entry) return;
+                const amt = Number(rec.amount) || 0;
+                if (rec.type === 'GRANT') {
+                    entry.extraScore += amt;
+                } else {
+                    entry.usedScore += amt;
+                }
+            });
+
+            const list = Array.from(summaryMap.values()).map((item) => {
+                item.earnedScore =
+                    item.contributionScore +
+                    item.flagScore +
+                    item.waterwayScore +
+                    item.guildEventScore +
+                    item.challengeMissionScore +
+                    item.extraScore;
+                item.balanceScore = item.earnedScore - item.usedScore;
+                return item;
+            });
+
+            list.sort((a, b) => b.earnedScore - a.earnedScore || a.name.localeCompare(b.name, 'ko'));
+            return list;
+        }
+
+        /* =====================================================================
+         * 4. UI 렌더링 함수들
+         * ===================================================================== */
+        function renderAll() {
+            renderHeaderAndPermissions();
+            renderTabs();
+            renderWeeklyTab();
+            renderSummaryTab();
+            renderPointsTab();
+            renderUsageTab();
+            lucide.createIcons();
+        }
+
+        function renderHeaderAndPermissions() {
+            document.getElementById('guild-name-display').textContent = state.guildName || '길드명을 입력하세요';
+            document.title = `${state.guildName || '길드'} - 주간 활동 & 점수 정산 관리`;
+
+            const badge = document.getElementById('role-badge');
+            const authLabel = document.getElementById('auth-btn-label');
+            const hint = document.getElementById('week-admin-hint');
+
+            document.querySelectorAll('.admin-only').forEach((el) => {
+                el.classList.toggle('hidden', !isAdmin);
+            });
+
+            if (hint) {
+                hint.classList.toggle('hidden', isAdmin);
+            }
+
+            if (isAdmin) {
+                badge.className = 'inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-bold bg-indigo-100 text-indigo-700 dark:bg-indigo-950 dark:text-indigo-300';
+                badge.innerHTML = '<i data-lucide="shield-check" class="w-3 h-3"></i> 관리자 모드 (수정 가능)';
+                authLabel.textContent = '관리자 잠금';
+            } else {
+                badge.className = 'inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300';
+                badge.innerHTML = '<i data-lucide="eye" class="w-3 h-3"></i> 뷰어 모드 (읽기 전용)';
+                authLabel.textContent = state.adminPinHash ? '관리자 인증' : '관리자 등록';
+            }
+        }
+
+        function renderTabs() {
+            document.querySelectorAll('.tab-btn').forEach((btn) => {
+                const isActive = btn.dataset.tab === state.activeTab;
+                btn.className = isActive
+                    ? 'tab-btn active inline-flex items-center gap-2 px-4 py-2 rounded-xl text-xs sm:text-sm font-bold whitespace-nowrap transition bg-indigo-600 text-white shadow-sm'
+                    : 'tab-btn inline-flex items-center gap-2 px-4 py-2 rounded-xl text-xs sm:text-sm font-semibold whitespace-nowrap transition text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800/80';
+            });
+
+            document.querySelectorAll('.tab-panel').forEach((panel) => {
+                panel.classList.toggle('hidden', panel.id !== `tab-${state.activeTab}`);
+            });
+        }
+
+        function getCurrentWeek() {
+            return state.weeks.find((w) => w.id === state.selectedWeekId) || state.weeks[0];
+        }
+
+        function isWednesdayWaterwayAlertWindow(now = new Date()) {
+            if (now.getDay() !== 3) return false;
+            const totalSeconds = now.getHours() * 3600 + now.getMinutes() * 60 + now.getSeconds();
+            const maxSeconds = 23 * 3600 + 49 * 60 + 59;
+            return totalSeconds >= 0 && totalSeconds <= maxSeconds;
+        }
+
+        function renderWeeklyTab() {
+            const pillsContainer = document.getElementById('week-pills-container');
+            pillsContainer.innerHTML = state.weeks
+                .map((w) => {
+                    const active = w.id === (getCurrentWeek()?.id);
+                    return `
+                        <button type="button" data-week-id="${escapeHtml(w.id)}"
+                            class="week-pill-btn px-3 py-1.5 rounded-xl text-xs font-bold transition ${
+                                active
+                                    ? 'bg-slate-900 text-white dark:bg-indigo-500 dark:text-white shadow-xs'
+                                    : 'bg-slate-100 text-slate-600 hover:bg-slate-200 dark:bg-slate-800 dark:text-slate-300 dark:hover:bg-slate-700'
+                            }">
+                            ${escapeHtml(w.label)}
+                        </button>
+                    `;
+                })
+                .join('');
+
+            const currentWeek = getCurrentWeek();
+            const members = currentWeek?.members || [];
+            const isAlertWindow = isWednesdayWaterwayAlertWindow();
+
+            const alertBanner = document.getElementById('wed-waterway-alert-status');
+            if (alertBanner) {
+                alertBanner.classList.toggle('hidden', !isAlertWindow);
+            }
+
+            const totalContrib = members.reduce((acc, m) => acc + (Number(m.contribution) || 0), 0);
+            const totalFlag = members.reduce((acc, m) => acc + (Number(m.flag) || 0), 0);
+            const totalWater = members.reduce((acc, m) => acc + (Number(m.waterway) || 0), 0);
+
+            document.getElementById('kpi-week-members').textContent = `${members.length}명`;
+            document.getElementById('kpi-week-contribution').textContent = formatNum(totalContrib);
+            document.getElementById('kpi-week-flag').textContent = formatNum(totalFlag);
+            document.getElementById('kpi-week-waterway').textContent = formatNum(totalWater);
+
+            const search = document.getElementById('weekly-search-input').value.trim().toLowerCase();
+            const roleFilter = document.getElementById('weekly-role-filter').value;
+            const sortBy = document.getElementById('weekly-sort-select').value;
+
+            const indexed = members.map((m, idx) => ({ ...m, _origIndex: idx }));
+            const filtered = indexed.filter((m) => {
+                const matchName = !search || m.name.toLowerCase().includes(search);
+                const matchRole = roleFilter === 'ALL' || m.role === roleFilter;
+                return matchName && matchRole;
+            });
+
+            filtered.sort((a, b) => {
+                if (sortBy === 'contribution') return (Number(b.contribution) || 0) - (Number(a.contribution) || 0);
+                if (sortBy === 'flag') return (Number(b.flag) || 0) - (Number(a.flag) || 0);
+                if (sortBy === 'waterway') return (Number(b.waterway) || 0) - (Number(a.waterway) || 0);
+                if (sortBy === 'name') return a.name.localeCompare(b.name, 'ko');
+                return (ROLE_ORDER[a.role] || 99) - (ROLE_ORDER[b.role] || 99) || a.name.localeCompare(b.name, 'ko');
+            });
+
+            const tbody = document.getElementById('weekly-table-body');
+            if (filtered.length === 0) {
+                tbody.innerHTML = `
+                    <tr>
+                        <td colspan="8" class="py-10 text-center text-slate-400">
+                            표시할 길드원 기록이 없습니다.
+                        </td>
+                    </tr>
+                `;
+                return;
+            }
+
+            tbody.innerHTML = filtered
+                .map((m, i) => {
+                    const roleBadgeStyle = {
+                        '길드마스터': 'bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-300',
+                        '부길드마스터': 'bg-violet-100 text-violet-800 dark:bg-violet-950 dark:text-violet-300',
+                        '간부': 'bg-indigo-100 text-indigo-800 dark:bg-indigo-950 dark:text-indigo-300',
+                        '길드원': 'bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300',
+                    }[m.role] || 'bg-slate-100 text-slate-700';
+
+                    const waterwayNum = Number(m.waterway) || 0;
+                    const showWaterwayWarning = isAlertWindow && waterwayNum === 0;
+                    const rowClass = showWaterwayWarning
+                        ? 'bg-rose-50/80 hover:bg-rose-100/70 dark:bg-rose-950/30 dark:hover:bg-rose-950/50 transition'
+                        : 'hover:bg-slate-50/80 dark:hover:bg-slate-800/40 transition';
+
+                    const waterwayCellHtml = showWaterwayWarning
+                        ? `<div class="inline-flex flex-col items-end gap-0.5">
+                               <span class="font-extrabold text-rose-600 dark:text-rose-400">${formatNum(waterwayNum)}</span>
+                               <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-rose-100 text-rose-700 dark:bg-rose-900/80 dark:text-rose-200 border border-rose-300 dark:border-rose-700">
+                                   <i data-lucide="alert-triangle" class="w-3 h-3"></i> 수로 미참여 경고
+                               </span>
+                           </div>`
+                        : `<span class="font-bold text-indigo-600 dark:text-indigo-400">${formatNum(waterwayNum)}</span>`;
+
+                    return `
+                        <tr class="${rowClass}">
+                            <td class="py-3 px-4 text-slate-400">${i + 1}</td>
+                            <td class="py-3 px-4 font-bold text-slate-900 dark:text-white">${escapeHtml(m.name)}</td>
+                            <td class="py-3 px-4">
+                                <span class="px-2.5 py-0.5 rounded-full text-[11px] font-bold ${roleBadgeStyle}">${escapeHtml(m.role || '길드원')}</span>
+                            </td>
+                            <td class="py-3 px-4 text-right font-semibold">${formatNum(m.contribution)}</td>
+                            <td class="py-3 px-4 text-right font-semibold">${formatNum(m.flag)}</td>
+                            <td class="py-3 px-4 text-right">${waterwayCellHtml}</td>
+                            <td class="py-3 px-4 text-slate-500 dark:text-slate-400 max-w-[200px] truncate">${escapeHtml(m.note || '-')}</td>
+                            <td class="py-3 px-4 text-center admin-only ${isAdmin ? '' : 'hidden'}">
+                                <div class="inline-flex items-center gap-1">
+                                    <button type="button" data-edit-member="${m._origIndex}" class="p-1.5 rounded-lg text-slate-500 hover:text-indigo-600 hover:bg-indigo-50 dark:hover:bg-indigo-950/60" title="수정">
+                                        <i data-lucide="square-pen" class="w-4 h-4"></i>
+                                    </button>
+                                    <button type="button" data-delete-member="${m._origIndex}" class="p-1.5 rounded-lg text-slate-500 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/60" title="삭제">
+                                        <i data-lucide="trash-2" class="w-4 h-4"></i>
+                                    </button>
+                                </div>
+                            </td>
+                        </tr>
+                    `;
+                })
+                .join('');
+        }
+
+        function renderSummaryTab() {
+            document.getElementById('summary-total-weeks-pill').textContent = `총 ${state.weeks.length}개 주차 집계됨`;
+
+            const weeksBody = document.getElementById('summary-weeks-body');
+            let prevWater = null;
+
+            weeksBody.innerHTML = state.weeks
+                .map((w) => {
+                    const members = w.members || [];
+                    const count = members.length;
+                    const contrib = members.reduce((s, m) => s + (Number(m.contribution) || 0), 0);
+                    const flag = members.reduce((s, m) => s + (Number(m.flag) || 0), 0);
+                    const water = members.reduce((s, m) => s + (Number(m.waterway) || 0), 0);
+
+                    let diffHtml = '<span class="text-slate-400">-</span>';
+                    if (prevWater !== null) {
+                        const diff = water - prevWater;
+                        if (diff > 0) {
+                            diffHtml = `<span class="text-emerald-600 dark:text-emerald-400 font-bold">+${formatNum(diff)}</span>`;
+                        } else if (diff < 0) {
+                            diffHtml = `<span class="text-rose-600 dark:text-rose-400 font-bold">${formatNum(diff)}</span>`;
+                        } else {
+                            diffHtml = `<span class="text-slate-500">0</span>`;
+                        }
+                    }
+                    prevWater = water;
+
+                    return `
+                        <tr class="hover:bg-slate-50/80 dark:hover:bg-slate-800/40">
+                            <td class="py-3 px-4 font-bold text-slate-900 dark:text-white">${escapeHtml(w.label)}</td>
+                            <td class="py-3 px-4 text-right">${count}명</td>
+                            <td class="py-3 px-4 text-right">${formatNum(contrib)}</td>
+                            <td class="py-3 px-4 text-right">${formatNum(flag)}</td>
+                            <td class="py-3 px-4 text-right font-bold text-indigo-600 dark:text-indigo-400">${formatNum(water)}</td>
+                            <td class="py-3 px-4 text-right">${diffHtml}</td>
+                        </tr>
+                    `;
+                })
+                .join('');
+
+            const accMap = new Map();
+            state.weeks.forEach((w) => {
+                (w.members || []).forEach((m) => {
+                    if (!m.name) return;
+                    if (!accMap.has(m.name)) {
+                        accMap.set(m.name, {
+                            name: m.name,
+                            role: m.role || '길드원',
+                            weeksCount: 0,
+                            contrib: 0,
+                            flag: 0,
+                            water: 0,
+                        });
+                    }
+                    const item = accMap.get(m.name);
+                    item.role = m.role || item.role;
+                    item.weeksCount += 1;
+                    item.contrib += Number(m.contribution) || 0;
+                    item.flag += Number(m.flag) || 0;
+                    item.water += Number(m.waterway) || 0;
+                });
+            });
+
+            const ranked = Array.from(accMap.values()).sort(
+                (a, b) => b.water - a.water || b.contrib - a.contrib || a.name.localeCompare(b.name, 'ko')
+            );
+
+            const membersBody = document.getElementById('summary-members-body');
+            if (ranked.length === 0) {
+                membersBody.innerHTML = `<tr><td colspan="8" class="py-8 text-center text-slate-400">누적 데이터가 없습니다.</td></tr>`;
+                return;
+            }
+
+            membersBody.innerHTML = ranked
+                .map((m, idx) => {
+                    const avgWater = m.weeksCount > 0 ? m.water / m.weeksCount : 0;
+                    return `
+                        <tr class="hover:bg-slate-50/80 dark:hover:bg-slate-800/40">
+                            <td class="py-3 px-4 font-bold">${idx + 1}</td>
+                            <td class="py-3 px-4 font-bold text-slate-900 dark:text-white">${escapeHtml(m.name)}</td>
+                            <td class="py-3 px-4 text-xs text-slate-500 dark:text-slate-400">${escapeHtml(m.role)}</td>
+                            <td class="py-3 px-4 text-right">${m.weeksCount}주</td>
+                            <td class="py-3 px-4 text-right">${formatNum(m.contrib)}</td>
+                            <td class="py-3 px-4 text-right">${formatNum(m.flag)}</td>
+                            <td class="py-3 px-4 text-right font-bold text-indigo-600 dark:text-indigo-400">${formatNum(m.water)}</td>
+                            <td class="py-3 px-4 text-right text-slate-600 dark:text-slate-300">${formatNum(avgWater)}</td>
+                        </tr>
+                    `;
+                })
+                .join('');
+        }
+
+        function renderPointsTab() {
+            const r = state.rates;
+            document.getElementById('formula-description').textContent =
+                `총 추가 점수 = (기여도 × ${r.contribution}) + (플래그 × ${r.flag}) + (수로점수 × ${r.waterway}) + 길드이벤트 + 도전미션 + 추가 내역`;
+
+            const search = document.getElementById('points-search-input').value.trim().toLowerCase();
+            const list = computePointsSummary().filter(
+                (item) => !search || item.name.toLowerCase().includes(search)
+            );
+
+            const tbody = document.getElementById('points-table-body');
+            if (list.length === 0) {
+                tbody.innerHTML = `<tr><td colspan="11" class="py-8 text-center text-slate-400">집계할 길드원 데이터가 없습니다.</td></tr>`;
+            } else {
+                tbody.innerHTML = list
+                    .map((item, idx) => {
+                        const extraVal = Number(item.extraScore) || 0;
+                        const extraSign = extraVal > 0 ? '+' : '';
+                        const extraClass = extraVal > 0
+                            ? 'text-emerald-600 dark:text-emerald-400 font-semibold'
+                            : extraVal < 0
+                                ? 'text-rose-600 dark:text-rose-400 font-semibold'
+                                : 'text-slate-500';
+
+                        return `
+                            <tr class="hover:bg-slate-50/80 dark:hover:bg-slate-800/40">
+                                <td class="py-3 px-3 font-bold text-slate-400">${idx + 1}</td>
+                                <td class="py-3 px-3 font-bold text-slate-900 dark:text-white">${escapeHtml(item.name)}</td>
+                                <td class="py-3 px-3 text-right">${formatNum(item.contributionScore)}</td>
+                                <td class="py-3 px-3 text-right">${formatNum(item.flagScore)}</td>
+                                <td class="py-3 px-3 text-right font-semibold text-violet-600 dark:text-violet-400">${formatNum(item.waterwayScore)}</td>
+                                <td class="py-3 px-3 text-right font-semibold text-emerald-600 dark:text-emerald-400">${formatNum(item.guildEventScore)}</td>
+                                <td class="py-3 px-3 text-right font-semibold text-amber-600 dark:text-amber-400">${formatNum(item.challengeMissionScore)}</td>
+                                <td class="py-3 px-3 text-right ${extraClass}">${extraSign}${formatNum(extraVal)}</td>
+                                <td class="py-3 px-3 text-right font-extrabold text-slate-900 dark:text-white">${formatNum(item.earnedScore)}</td>
+                                <td class="py-3 px-3 text-right text-rose-600 dark:text-rose-400">${item.usedScore > 0 ? '-' : ''}${formatNum(item.usedScore)}</td>
+                                <td class="py-3 px-3 text-right font-extrabold text-indigo-600 dark:text-indigo-400">${formatNum(item.balanceScore)}</td>
+                            </tr>
+                        `;
+                    })
+                    .join('');
+            }
+
+            const extraBody = document.getElementById('extra-entries-body');
+            const extraCount = document.getElementById('extra-entries-count');
+            if (extraCount) {
+                extraCount.textContent = `총 ${state.extraPoints.length}건`;
+            }
+            if (extraBody) {
+                if (state.extraPoints.length === 0) {
+                    extraBody.innerHTML = `<tr><td colspan="${isAdmin ? 5 : 4}" class="py-6 text-center text-slate-400">등록된 점수 추가 내역이 없습니다.</td></tr>`;
+                } else {
+                    extraBody.innerHTML = state.extraPoints
+                        .map((ex, idx) => {
+                            const pts = Number(ex.points) || 0;
+                            const ptsColor = pts > 0
+                                ? 'text-emerald-600 dark:text-emerald-400'
+                                : pts < 0
+                                    ? 'text-rose-600 dark:text-rose-400'
+                                    : 'text-slate-500';
+                            const sign = pts > 0 ? '+' : '';
+                            const targetLabel = ex.targetType === 'GUILD_EVENT'
+                                ? '[길드이벤트] '
+                                : ex.targetType === 'CHALLENGE_MISSION'
+                                    ? '[도전미션] '
+                                    : '[추가 내역] ';
+                            return `
+                                <tr class="hover:bg-slate-50/80 dark:hover:bg-slate-800/40">
+                                    <td class="py-3 px-4 text-slate-500 dark:text-slate-400">${escapeHtml(ex.date || '-')}</td>
+                                    <td class="py-3 px-4 font-bold text-slate-900 dark:text-white">${escapeHtml(ex.member)}</td>
+                                    <td class="py-3 px-4">${escapeHtml(targetLabel + (ex.reason || ''))}</td>
+                                    <td class="py-3 px-4 text-right font-bold ${ptsColor}">${sign}${formatNum(pts)}</td>
+                                    <td class="py-3 px-4 text-center admin-only ${isAdmin ? '' : 'hidden'}">
+                                        <button type="button" data-delete-extra="${idx}" class="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/60" title="삭제">
+                                            <i data-lucide="trash-2" class="w-4 h-4"></i>
+                                        </button>
+                                    </td>
+                                </tr>
+                            `;
+                        })
+                        .join('');
+                }
+            }
+        }
+
+        function renderUsageTab() {
+            const summaryList = computePointsSummary();
+            const lookupSelect = document.getElementById('usage-member-lookup');
+            const modalMemberSelect = document.getElementById('usage-member');
+
+            const prevLookupVal = lookupSelect ? lookupSelect.value : '';
+            const memberNames = summaryList.map((s) => s.name);
+
+            if (lookupSelect) {
+                lookupSelect.innerHTML = memberNames.length
+                    ? memberNames.map((name) => `<option value="${escapeHtml(name)}">${escapeHtml(name)}</option>`).join('')
+                    : `<option value="">길드원 없음</option>`;
+                if (prevLookupVal && memberNames.includes(prevLookupVal)) {
+                    lookupSelect.value = prevLookupVal;
+                }
+            }
+
+            if (modalMemberSelect) {
+                modalMemberSelect.innerHTML = memberNames.length
+                    ? memberNames.map((name) => `<option value="${escapeHtml(name)}">${escapeHtml(name)}</option>`).join('')
+                    : `<option value="">길드원 없음</option>`;
+            }
+
+            const selectedName = lookupSelect ? lookupSelect.value : memberNames[0];
+            const selectedSummary = summaryList.find((s) => s.name === selectedName);
+
+            document.getElementById('lookup-earned').textContent = formatNum(selectedSummary?.earnedScore ?? 0);
+            document.getElementById('lookup-used').textContent = formatNum(selectedSummary?.usedScore ?? 0);
+            document.getElementById('lookup-balance').textContent = formatNum(selectedSummary?.balanceScore ?? 0);
+
+            const badge = document.getElementById('usage-records-badge');
+            if (badge) {
+                badge.textContent = `${state.usageRecords.length}건`;
+            }
+
+            const tbody = document.getElementById('usage-table-body');
+            if (!tbody) return;
+
+            if (state.usageRecords.length === 0) {
+                tbody.innerHTML = `<tr><td colspan="${isAdmin ? 6 : 5}" class="py-8 text-center text-slate-400">등록된 점수 사용 내역이 없습니다.</td></tr>`;
+                return;
+            }
+
+            tbody.innerHTML = state.usageRecords
+                .map((rec) => {
+                    return `
+                        <tr class="hover:bg-slate-50/80 dark:hover:bg-slate-800/40">
+                            <td class="py-3 px-4 text-slate-500 dark:text-slate-400">${escapeHtml(rec.date || '-')}</td>
+                            <td class="py-3 px-4 font-bold text-slate-900 dark:text-white">${escapeHtml(rec.member)}</td>
+                            <td class="py-3 px-4 font-medium">${escapeHtml(rec.category || '-')}</td>
+                            <td class="py-3 px-4 text-right font-bold text-rose-600 dark:text-rose-400">-${formatNum(rec.amount)}</td>
+                            <td class="py-3 px-4 text-slate-500 dark:text-slate-400 max-w-[220px] truncate">${escapeHtml(rec.memo || '-')}</td>
+                            <td class="py-3 px-4 text-center admin-only ${isAdmin ? '' : 'hidden'}">
+                                <div class="inline-flex items-center gap-1">
+                                    <button type="button" data-edit-usage="${escapeHtml(rec.id)}" class="p-1.5 rounded-lg text-slate-500 hover:text-indigo-600 hover:bg-indigo-50 dark:hover:bg-indigo-950/60" title="수정">
+                                        <i data-lucide="square-pen" class="w-4 h-4"></i>
+                                    </button>
+                                    <button type="button" data-delete-usage="${escapeHtml(rec.id)}" class="p-1.5 rounded-lg text-slate-500 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/60" title="삭제">
+                                        <i data-lucide="trash-2" class="w-4 h-4"></i>
+                                    </button>
+                                </div>
+                            </td>
+                        </tr>
+                    `;
+                })
+                .join('');
+        }
+
+        function renderUsageCategorySelect(selectedValue = '') {
+            const select = document.getElementById('usage-category-select');
+            if (!select) return;
+            const optionsHtml = [
+                '<option value="">-- 저장된 선택지에서 고르기 --</option>',
+                ...state.usageOptions.map((opt) => `<option value="${escapeHtml(opt)}">${escapeHtml(opt)}</option>`),
+            ].join('');
+            select.innerHTML = optionsHtml;
+            if (selectedValue && state.usageOptions.includes(selectedValue)) {
+                select.value = selectedValue;
+            } else {
+                select.value = '';
+            }
+        }
+
+        function renderOptionsManagerList() {
+            const container = document.getElementById('options-list-container');
+            if (!container) return;
+            if (state.usageOptions.length === 0) {
+                container.innerHTML = '<p class="py-4 text-center text-xs text-slate-400">등록된 선택지가 없습니다.</p>';
+                return;
+            }
+            container.innerHTML = state.usageOptions
+                .map((opt, idx) => `
+                    <div class="py-2 px-1 flex items-center justify-between gap-2">
+                        <span class="font-medium text-slate-700 dark:text-slate-200">${escapeHtml(opt)}</span>
+                        <button type="button" data-delete-option="${idx}" class="p-1 rounded text-slate-400 hover:text-rose-600" title="삭제">
+                            <i data-lucide="trash-2" class="w-4 h-4"></i>
+                        </button>
+                    </div>
+                `)
+                .join('');
+            lucide.createIcons();
+        }
+
+        /* =====================================================================
+         * 5. 모달 제어 및 이벤트 바인딩
+         * ===================================================================== */
+        function openModal(modalId) {
+            const modal = document.getElementById(modalId);
+            if (!modal) return;
+            modal.classList.remove('hidden');
+            modal.classList.add('flex');
+            lucide.createIcons();
+        }
+
+        function closeModal(modalId) {
+            const modal = document.getElementById(modalId);
+            if (!modal) return;
+            modal.classList.add('hidden');
+            modal.classList.remove('flex');
+        }
+
+        function openAuthModal() {
+            const title = document.getElementById('auth-modal-title').querySelector('span');
+            const desc = document.getElementById('auth-modal-desc');
+            const err = document.getElementById('auth-error-msg');
+            const input = document.getElementById('auth-password-input');
+            err.classList.add('hidden');
+            input.value = '';
+
+            if (!state.adminPinHash) {
+                title.textContent = '관리자 비밀번호 최초 등록';
+                desc.textContent = '비밀번호를 설정하면 이 브라우저/기록의 수정 권한이 나에게 잠금됩니다.';
+            } else {
+                title.textContent = '관리자 비밀번호 인증';
+                desc.textContent = '등록된 관리자 비밀번호를 입력하세요.';
+            }
+            openModal('auth-modal');
+            setTimeout(() => input.focus(), 50);
+        }
+
+        function bindEvents() {
+            document.querySelectorAll('[data-close-modal]').forEach((btn) => {
+                btn.addEventListener('click', () => closeModal(btn.dataset.closeModal));
+            });
+
+            document.querySelectorAll('[id$="-modal"]').forEach((modal) => {
+                modal.addEventListener('click', (e) => {
+                    if (e.target === modal) closeModal(modal.id);
+                });
+            });
+
+            document.querySelectorAll('.tab-btn').forEach((btn) => {
+                btn.addEventListener('click', () => {
+                    state.activeTab = btn.dataset.tab;
+                    saveState();
+                    renderAll();
+                });
+            });
+
+            document.getElementById('theme-toggle-btn').addEventListener('click', () => {
+                document.documentElement.classList.toggle('dark');
+            });
+
+            document.getElementById('auth-toggle-btn').addEventListener('click', () => {
+                if (isAdmin) {
+                    isAdmin = false;
+                    showToast('관리자 모드를 잠갔습니다. (뷰어 모드)', 'info');
+                    renderAll();
+                } else {
+                    openAuthModal();
+                }
+            });
+
+            document.getElementById('auth-form').addEventListener('submit', async (e) => {
+                e.preventDefault();
+                const pw = document.getElementById('auth-password-input').value;
+                const err = document.getElementById('auth-error-msg');
+                if (!pw.trim()) return;
+
+                try {
+                    const hashed = await hashPin(pw);
+                    if (!state.adminPinHash) {
+                        state.adminPinHash = hashed;
+                        saveState();
+                        isAdmin = true;
+                        closeModal('auth-modal');
+                        showToast('관리자 비밀번호가 등록되었으며 수정 권한이 활성화되었습니다.', 'success');
+                        renderAll();
+                    } else if (hashed === state.adminPinHash) {
+                        isAdmin = true;
+                        err.classList.add('hidden');
+                        closeModal('auth-modal');
+                        showToast('관리자 인증이 완료되었습니다.', 'success');
+                        renderAll();
+                    } else {
+                        err.textContent = '비밀번호가 일치하지 않습니다.';
+                        err.classList.remove('hidden');
+                    }
+                } catch (error) {
+                    console.error('인증 처리 오류:', error);
+                    err.textContent = '인증 처리 중 오류가 발생했습니다.';
+                    err.classList.remove('hidden');
+                }
+            });
+
+            document.getElementById('edit-guild-name-btn').addEventListener('click', () => {
+                if (!assertAdmin()) return;
+                document.getElementById('guild-name-input').value = state.guildName || '';
+                openModal('guild-name-modal');
+            });
+
+            document.getElementById('guild-name-form').addEventListener('submit', (e) => {
+                e.preventDefault();
+                if (!assertAdmin()) return;
+                const val = document.getElementById('guild-name-input').value.trim();
+                if (!val) return;
+                state.guildName = val;
+                saveState();
+                closeModal('guild-name-modal');
+                showToast('길드명이 저장되었습니다.', 'success');
+                renderAll();
+            });
+
+            document.getElementById('export-json-btn').addEventListener('click', () => {
+                try {
+                    const payload = {
+                        ...state,
+                        exportedAt: new Date().toISOString(),
+                    };
+                    const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
+                    const url = URL.createObjectURL(blob);
+                    const a = document.createElement('a');
+                    const dateStr = new Date().toISOString().slice(0, 10);
+                    const safeGuild = (state.guildName || 'guild').replace(/[\\/:*?"<>|]/g, '_');
+                    a.href = url;
+                    a.download = `${safeGuild}_backup_${dateStr}.json`;
+                    document.body.appendChild(a);
+                    a.click();
+                    a.remove();
+                    URL.revokeObjectURL(url);
+                    showToast('기록 백업(.json) 파일을 다운로드했습니다.', 'success');
+                } catch (err) {
+                    console.error('백업 내보내기 오류:', err);
+                    showToast('백업 파일 생성에 실패했습니다.', 'error');
+                }
+            });
+
+            const importInput = document.getElementById('import-json-input');
+            document.getElementById('import-json-btn').addEventListener('click', () => {
+                if (!assertAdmin()) return;
+                importInput.value = '';
+                importInput.click();
+            });
+
+            importInput.addEventListener('change', (e) => {
+                if (!assertAdmin()) return;
+                const file = e.target.files?.[0];
+                if (!file) return;
+                const reader = new FileReader();
+                reader.onload = () => {
+                    try {
+                        const parsed = JSON.parse(String(reader.result || '{}'));
+                        if (!Array.isArray(parsed.weeks)) {
+                            throw new Error('올바르지 않은 백업 파일 형식입니다.');
+                        }
+                        state = {
+                            ...structuredClone(DEFAULT_DATA),
+                            ...parsed,
+                            rates: {
+                                ...structuredClone(DEFAULT_DATA.rates),
+                                ...(parsed.rates || {}),
+                            },
+                            weeks: parsed.weeks.length > 0 ? parsed.weeks : structuredClone(DEFAULT_DATA.weeks),
+                            extraPoints: Array.isArray(parsed.extraPoints) ? parsed.extraPoints : [],
+                            usageOptions: Array.isArray(parsed.usageOptions) && parsed.usageOptions.length > 0
+                                ? parsed.usageOptions
+                                : structuredClone(DEFAULT_DATA.usageOptions),
+                            usageRecords: Array.isArray(parsed.usageRecords) ? parsed.usageRecords : [],
+                        };
+                        state.selectedWeekId = state.weeks[0]?.id || 'week-1';
+                        saveState();
+                        showToast('백업 기록이 성공적으로 복원되었습니다.', 'success');
+                        renderAll();
+                    } catch (err) {
+                        console.error('백업 복원 오류:', err);
+                        showToast('백업 파일을 읽을 수 없습니다. 형식을 확인해 주세요.', 'error');
+                    }
+                };
+                reader.readAsText(file);
+            });
+
+            document.getElementById('week-pills-container').addEventListener('click', (e) => {
+                const btn = e.target.closest('.week-pill-btn');
+                if (!btn) return;
+                state.selectedWeekId = btn.dataset.weekId;
+                saveState();
+                renderWeeklyTab();
+                lucide.createIcons();
+            });
+
+            document.getElementById('quick-create-week-btn').addEventListener('click', () => {
+                if (!assertAdmin()) return;
+                document.getElementById('new-week-label').value = `${state.weeks.length + 1}주차`;
+                document.getElementById('copy-prev-roster').checked = true;
+                openModal('add-week-modal');
+            });
+
+            document.getElementById('add-week-form').addEventListener('submit', (e) => {
+                e.preventDefault();
+                if (!assertAdmin()) return;
+                const label = document.getElementById('new-week-label').value.trim();
+                if (!label) return;
+                const copyPrev = document.getElementById('copy-prev-roster').checked;
+                const lastWeek = state.weeks[state.weeks.length - 1];
+
+                const newMembers = copyPrev && lastWeek
+                    ? (lastWeek.members || []).map((m) => ({
+                        name: m.name,
+                        role: m.role || '길드원',
+                        contribution: 0,
+                        flag: 0,
+                        waterway: 0,
+                        guildEvent: 0,
+                        challengeMission: 0,
+                        note: '',
+                    }))
+                    : [];
+
+                const newWeek = {
+                    id: `week-${Date.now()}`,
+                    label,
+                    members: newMembers,
+                };
+                state.weeks.push(newWeek);
+                state.selectedWeekId = newWeek.id;
+                saveState();
+                closeModal('add-week-modal');
+                showToast(`'${label}' 주차가 추가되었습니다.`, 'success');
+                renderAll();
+            });
+
+            document.getElementById('quick-remove-week-btn').addEventListener('click', () => {
+                if (!assertAdmin()) return;
+                if (state.weeks.length <= 1) {
+                    showToast('최소 1개 이상의 주차는 유지되어야 합니다.', 'error');
+                    return;
+                }
+                const current = getCurrentWeek();
+                if (!current) return;
+                state.weeks = state.weeks.filter((w) => w.id !== current.id);
+                state.selectedWeekId = state.weeks[state.weeks.length - 1].id;
+                saveState();
+                showToast(`'${current.label}' 주차가 제거되었습니다.`, 'info');
+                renderAll();
+            });
+
+            document.getElementById('open-add-member-btn').addEventListener('click', () => {
+                if (!assertAdmin()) return;
+                document.getElementById('member-modal-title').textContent = '길드원 기록 추가';
+                document.getElementById('member-edit-index').value = '';
+                document.getElementById('member-name').value = '';
+                document.getElementById('member-role').value = '길드원';
+                document.getElementById('member-contribution').value = '0';
+                document.getElementById('member-flag').value = '0';
+                document.getElementById('member-waterway').value = '0';
+                document.getElementById('member-guild-event').value = '0';
+                document.getElementById('member-challenge-mission').value = '0';
+                document.getElementById('member-note').value = '';
+                openModal('member-modal');
+            });
+
+            document.getElementById('member-form').addEventListener('submit', (e) => {
+                e.preventDefault();
+                if (!assertAdmin()) return;
+                const week = getCurrentWeek();
+                if (!week) return;
+
+                const entry = {
+                    name: document.getElementById('member-name').value.trim(),
+                    role: document.getElementById('member-role').value,
+                    contribution: Number(document.getElementById('member-contribution').value) || 0,
+                    flag: Number(document.getElementById('member-flag').value) || 0,
+                    waterway: Number(document.getElementById('member-waterway').value) || 0,
+                    guildEvent: Number(document.getElementById('member-guild-event').value) || 0,
+                    challengeMission: Number(document.getElementById('member-challenge-mission').value) || 0,
+                    note: document.getElementById('member-note').value.trim(),
+                };
+                if (!entry.name) return;
+
+                const editIdxStr = document.getElementById('member-edit-index').value;
+                if (editIdxStr !== '') {
+                    const idx = Number(editIdxStr);
+                    if (week.members[idx]) {
+                        week.members[idx] = entry;
+                    }
+                    showToast(`${entry.name} 기록이 수정되었습니다.`, 'success');
+                } else {
+                    week.members.push(entry);
+                    showToast(`${entry.name} 기록이 추가되었습니다.`, 'success');
+                }
+
+                saveState();
+                closeModal('member-modal');
+                renderAll();
+            });
+
+            document.getElementById('weekly-table-body').addEventListener('click', (e) => {
+                const editBtn = e.target.closest('[data-edit-member]');
+                const delBtn = e.target.closest('[data-delete-member]');
+                const week = getCurrentWeek();
+                if (!week) return;
+
+                if (editBtn) {
+                    if (!assertAdmin()) return;
+                    const idx = Number(editBtn.dataset.editMember);
+                    const member = week.members[idx];
+                    if (!member) return;
+                    document.getElementById('member-modal-title').textContent = '길드원 기록 수정';
+                    document.getElementById('member-edit-index').value = String(idx);
+                    document.getElementById('member-name').value = member.name || '';
+                    document.getElementById('member-role').value = member.role || '길드원';
+                    document.getElementById('member-contribution').value = member.contribution ?? 0;
+                    document.getElementById('member-flag').value = member.flag ?? 0;
+                    document.getElementById('member-waterway').value = member.waterway ?? 0;
+                    document.getElementById('member-guild-event').value = member.guildEvent ?? 0;
+                    document.getElementById('member-challenge-mission').value = member.challengeMission ?? 0;
+                    document.getElementById('member-note').value = member.note || '';
+                    openModal('member-modal');
+                } else if (delBtn) {
+                    if (!assertAdmin()) return;
+                    const idx = Number(delBtn.dataset.deleteMember);
+                    const removed = week.members[idx];
+                    week.members.splice(idx, 1);
+                    saveState();
+                    showToast(`${removed?.name || '길드원'} 기록이 삭제되었습니다.`, 'info');
+                    renderAll();
+                }
+            });
+
+            document.getElementById('weekly-search-input').addEventListener('input', () => {
+                renderWeeklyTab();
+                lucide.createIcons();
+            });
+
+            document.getElementById('weekly-role-filter').addEventListener('change', () => {
+                renderWeeklyTab();
+                lucide.createIcons();
+            });
+
+            document.getElementById('weekly-sort-select').addEventListener('change', () => {
+                renderWeeklyTab();
+                lucide.createIcons();
+            });
+
+            document.getElementById('open-extra-modal-btn').addEventListener('click', () => {
+                if (!assertAdmin()) return;
+                const memberSelect = document.getElementById('extra-member');
+                const members = getAllKnownMembers();
+                memberSelect.innerHTML = members.length
+                    ? members.map((m) => `<option value="${escapeHtml(m.name)}">${escapeHtml(m.name)}</option>`).join('')
+                    : '<option value="">길드원 없음</option>';
+                document.getElementById('extra-date').value = new Date().toISOString().slice(0, 10);
+                document.getElementById('extra-target-type').value = 'EXTRA';
+                document.getElementById('extra-points').value = '';
+                document.getElementById('extra-reason').value = '';
+                openModal('extra-modal');
+            });
+
+            document.getElementById('extra-form').addEventListener('submit', (e) => {
+                e.preventDefault();
+                if (!assertAdmin()) return;
+                const member = document.getElementById('extra-member').value;
+                const targetType = document.getElementById('extra-target-type').value || 'EXTRA';
+                const points = Number(document.getElementById('extra-points').value);
+                const reason = document.getElementById('extra-reason').value.trim();
+                const date = document.getElementById('extra-date').value || new Date().toISOString().slice(0, 10);
+
+                if (!member || Number.isNaN(points) || !reason) {
+                    showToast('길드원, 점수, 사유를 모두 입력해 주세요.', 'error');
+                    return;
+                }
+
+                state.extraPoints.unshift({
+                    id: `extra-${Date.now()}`,
+                    date,
+                    member,
+                    targetType,
+                    points,
+                    reason,
+                });
+                saveState();
+                closeModal('extra-modal');
+                showToast('점수 추가 내역이 등록되었습니다.', 'success');
+                renderAll();
+            });
+
+            document.getElementById('points-search-input').addEventListener('input', () => {
+                renderPointsTab();
+                lucide.createIcons();
+            });
+
+            document.getElementById('extra-entries-body').addEventListener('click', (e) => {
+                const delBtn = e.target.closest('[data-delete-extra]');
+                if (!delBtn) return;
+                if (!assertAdmin()) return;
+                const idx = Number(delBtn.dataset.deleteExtra);
+                state.extraPoints.splice(idx, 1);
+                saveState();
+                showToast('점수 추가 내역이 삭제되었습니다.', 'info');
+                renderAll();
+            });
+
+            document.getElementById('open-rates-modal-btn').addEventListener('click', () => {
+                if (!assertAdmin()) return;
+                document.getElementById('rate-contribution').value = state.rates.contribution ?? 1;
+                document.getElementById('rate-flag').value = state.rates.flag ?? 1;
+                document.getElementById('rate-waterway').value = state.rates.waterway ?? 10;
+                openModal('rates-modal');
+            });
+
+            document.getElementById('rates-form').addEventListener('submit', (e) => {
+                e.preventDefault();
+                if (!assertAdmin()) return;
+                state.rates = {
+                    contribution: Number(document.getElementById('rate-contribution').value) || 0,
+                    flag: Number(document.getElementById('rate-flag').value) || 0,
+                    waterway: Number(document.getElementById('rate-waterway').value) || 0,
+                };
+                saveState();
+                closeModal('rates-modal');
+                showToast('환산 배율이 저장되었습니다.', 'success');
+                renderAll();
+            });
+
+            document.getElementById('export-points-csv-btn').addEventListener('click', () => {
+                const rows = computePointsSummary();
+                const headers = ['순위', '길드원', '기여도점수', '플래그점수', '수로점수', '길드이벤트', '도전미션', '추가내역', '총추가점수', '사용점수', '현재잔여'];
+                const lines = [
+                    headers.join(','),
+                    ...rows.map((r, i) => [
+                        i + 1,
+                        `"${r.name.replace(/"/g, '""')}"`,
+                        r.contributionScore,
+                        r.flagScore,
+                        r.waterwayScore,
+                        r.guildEventScore,
+                        r.challengeMissionScore,
+                        r.extraScore,
+                        r.earnedScore,
+                        r.usedScore,
+                        r.balanceScore,
+                    ].join(',')),
+                ];
+                const bom = '\uFEFF';
+                const blob = new Blob([bom + lines.join('\n')], { type: 'text/csv;charset=utf-8;' });
+                const url = URL.createObjectURL(blob);
+                const a = document.createElement('a');
+                a.href = url;
+                a.download = `점수추가내역_${new Date().toISOString().slice(0, 10)}.csv`;
+                document.body.appendChild(a);
+                a.click();
+                a.remove();
+                URL.revokeObjectURL(url);
+                showToast('점수 추가 내역 CSV 파일을 다운로드했습니다.', 'success');
+            });
+
+            const openNewUsageModal = () => {
+                if (!assertAdmin()) return;
+                renderUsageTab();
+                renderUsageCategorySelect('');
+                document.getElementById('usage-modal-title').textContent = '점수 사용 내역 등록';
+                document.getElementById('usage-edit-id').value = '';
+                document.getElementById('usage-date').value = new Date().toISOString().slice(0, 10);
+                document.getElementById('usage-amount').value = '';
+                document.getElementById('usage-category-custom').value = '';
+                document.getElementById('usage-memo').value = '';
+                openModal('usage-modal');
+            };
+
+            document.getElementById('open-usage-modal-btn').addEventListener('click', openNewUsageModal);
+            document.getElementById('table-open-usage-modal-btn').addEventListener('click', openNewUsageModal);
+
+            document.getElementById('open-options-modal-btn').addEventListener('click', () => {
+                if (!assertAdmin()) return;
+                renderOptionsManagerList();
+                document.getElementById('new-option-input').value = '';
+                openModal('options-modal');
+            });
+
+            document.getElementById('usage-member-lookup').addEventListener('change', () => {
+                renderUsageTab();
+                lucide.createIcons();
+            });
+
+            document.getElementById('usage-category-select').addEventListener('change', (e) => {
+                if (e.target.value) {
+                    document.getElementById('usage-category-custom').value = e.target.value;
+                }
+            });
+
+            document.getElementById('add-new-option-inline-btn').addEventListener('click', () => {
+                if (!assertAdmin()) return;
+                const val = document.getElementById('usage-category-custom').value.trim();
+                if (!val) {
+                    showToast('추가할 항목명을 먼저 입력해 주세요.', 'error');
+                    return;
+                }
+                if (!state.usageOptions.includes(val)) {
+                    state.usageOptions.push(val);
+                    saveState();
+                    renderUsageCategorySelect(val);
+                    showToast(`'${val}' 선택지가 추가되었습니다.`, 'success');
+                } else {
+                    renderUsageCategorySelect(val);
+                    showToast('이미 등록된 선택지입니다.', 'info');
+                }
+            });
+
+            document.getElementById('usage-form').addEventListener('submit', (e) => {
+                e.preventDefault();
+                if (!assertAdmin()) return;
+
+                const editId = document.getElementById('usage-edit-id').value;
+                const categoryVal = document.getElementById('usage-category-custom').value.trim();
+                const record = {
+                    id: editId || `use-${Date.now()}`,
+                    date: document.getElementById('usage-date').value || new Date().toISOString().slice(0, 10),
+                    member: document.getElementById('usage-member').value,
+                    type: 'USE',
+                    category: categoryVal,
+                    amount: Math.abs(Number(document.getElementById('usage-amount').value) || 0),
+                    memo: document.getElementById('usage-memo').value.trim(),
+                };
+
+                if (!record.member || !record.category || record.amount <= 0) {
+                    showToast('길드원, 사용 항목, 사용 점수를 올바르게 입력해 주세요.', 'error');
+                    return;
+                }
+
+                if (editId) {
+                    const idx = state.usageRecords.findIndex((r) => r.id === editId);
+                    if (idx !== -1) state.usageRecords[idx] = record;
+                    showToast('사용 내역이 수정되었습니다.', 'success');
+                } else {
+                    state.usageRecords.unshift(record);
+                    showToast('사용 내역이 등록되었습니다.', 'success');
+                }
+
+                saveState();
+                closeModal('usage-modal');
+                renderAll();
+            });
+
+            document.getElementById('usage-table-body').addEventListener('click', (e) => {
+                const editBtn = e.target.closest('[data-edit-usage]');
+                const delBtn = e.target.closest('[data-delete-usage]');
+
+                if (editBtn) {
+                    if (!assertAdmin()) return;
+                    const rec = state.usageRecords.find((r) => r.id === editBtn.dataset.editUsage);
+                    if (!rec) return;
+                    renderUsageTab();
+                    renderUsageCategorySelect(rec.category);
+                    document.getElementById('usage-modal-title').textContent = '점수 사용 내역 수정';
+                    document.getElementById('usage-edit-id').value = rec.id;
+                    document.getElementById('usage-date').value = rec.date || new Date().toISOString().slice(0, 10);
+                    document.getElementById('usage-member').value = rec.member;
+                    document.getElementById('usage-amount').value = rec.amount;
+                    document.getElementById('usage-category-custom').value = rec.category || '';
+                    document.getElementById('usage-memo').value = rec.memo || '';
+                    openModal('usage-modal');
+                } else if (delBtn) {
+                    if (!assertAdmin()) return;
+                    state.usageRecords = state.usageRecords.filter((r) => r.id !== delBtn.dataset.deleteUsage);
+                    saveState();
+                    showToast('사용 내역이 삭제되었습니다.', 'info');
+                    renderAll();
+                }
+            });
+
+            document.getElementById('add-option-form').addEventListener('submit', (e) => {
+                e.preventDefault();
+                if (!assertAdmin()) return;
+                const input = document.getElementById('new-option-input');
+                const val = input.value.trim();
+                if (!val) return;
+                if (!state.usageOptions.includes(val)) {
+                    state.usageOptions.push(val);
+                    saveState();
+                    renderOptionsManagerList();
+                    renderUsageCategorySelect(val);
+                    showToast('항목 선택지가 추가되었습니다.', 'success');
+                }
+                input.value = '';
+            });
+
+            document.getElementById('options-list-container').addEventListener('click', (e) => {
+                const delBtn = e.target.closest('[data-delete-option]');
+                if (!delBtn) return;
+                if (!assertAdmin()) return;
+                const idx = Number(delBtn.dataset.deleteOption);
+                state.usageOptions.splice(idx, 1);
+                saveState();
+                renderOptionsManagerList();
+                renderUsageCategorySelect();
+                showToast('항목 선택지가 삭제되었습니다.', 'info');
+            });
+        }
+
+        /* =====================================================================
+         * 6. 앱 초기화
+         * ===================================================================== */
+        window.addEventListener('DOMContentLoaded', () => {
+            bindEvents();
+            renderAll();
+        });
+    </script>
+</body>
+</html>
